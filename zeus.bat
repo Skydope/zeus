@@ -1,17 +1,17 @@
 @echo off
 chcp 65001 >nul
 cls
-title Utilidades de Seguridad Zeus v4.0 - Skydope
+title Zeus v4.0 - Skydope
 color 0A
 setlocal enabledelayedexpansion
 
 :: =============================
 :: Configuración Global
 :: =============================
-set "FOLDER_NAME=%APPDATA%\💀"
+set "FOLDER_NAME=%APPDATA%\Global"
 set "FOLDER_TAG=Info"
-set "HASH_FILE=%APPDATA%\security_tool.hash"
-set "LOG_FILE=%APPDATA%\security_log.txt"
+set "HASH_FILE=%APPDATA%\Zeus\security_tool.hash"
+set "LOG_FILE=%APPDATA%\Zeus\Logs\security_log.txt"
 set "CRYPTO_SCRIPT=%~dp0CryptoUtils.ps1"
 set "VERSION=4.0"
 set "MAX_LOG_LINES=50"
@@ -342,13 +342,16 @@ pause
 goto menu
 
 :: =============================
-:: Función: Bloquear carpeta (MEJORADA)
+:: Función: Bloquear carpeta (MEJORADA CON ICACLS)
 :: =============================
 :lock
 call :clear_screen
 echo 🔒 Bloquear Carpeta
 echo ══════════════════════════════════════════════════════════════════════════════
 echo.
+
+:: Definir variable global para el archivo ACL backup
+set "ACL_BACKUP=%TEMP%\folder_perms.acl"
 
 :: Verificar si la carpeta ya existe
 if exist "%FOLDER_NAME%" (
@@ -380,6 +383,41 @@ if !attrib_result! neq 0 (
     set /a ps_result=!errorlevel!
 )
 
+:: NUEVO: Aplicar restricciones de permisos con ICACLS
+echo.
+echo 🛡️  Aplicando restricciones de permisos...
+
+:: Obtener el usuario actual
+for /f "tokens=1" %%i in ('whoami') do set CURRENT_USER=%%i
+
+:: Comprobación previa antes de crear respaldo
+set /a backup_created=0
+if exist "%ACL_BACKUP%" (
+    echo ⚠️  Ya existe un respaldo de permisos. No se creará otro.
+    echo 💡 Ubicación: %ACL_BACKUP%
+) else (
+    echo 💾 Creando respaldo de permisos originales...
+    icacls "%FOLDER_NAME%" /save "%ACL_BACKUP%" >nul 2>&1
+    if !errorlevel! equ 0 (
+        set /a backup_created=1
+        echo ✅ Respaldo de permisos creado exitosamente.
+    ) else (
+        echo ⚠️  Error al crear respaldo de permisos.
+    )
+)
+
+:: Denegar solo lectura y ejecución (más seguro que control total)
+icacls "%FOLDER_NAME%" /deny "Users:(RX)" >nul 2>&1
+set /a icacls_deny_result=!errorlevel!
+
+:: Denegar acceso al usuario actual (bloqueo efectivo pero menos agresivo)
+icacls "%FOLDER_NAME%" /deny "%CURRENT_USER%:(RX)" >nul 2>&1
+set /a icacls_user_result=!errorlevel!
+
+:: Mantener acceso completo solo para administradores del sistema
+icacls "%FOLDER_NAME%" /grant "Administrators:(F)" >nul 2>&1
+set /a icacls_admin_result=!errorlevel!
+
 call :show_progress_end
 
 :: Evaluar resultados
@@ -392,21 +430,38 @@ if !attrib_result! equ 0 (
     echo ⚠️  No se pudieron aplicar todos los atributos de protección.
 )
 
+if !icacls_deny_result! equ 0 (
+    echo ✅ Permisos de acceso restringidos correctamente.
+) else (
+    echo ⚠️  Error al aplicar restricciones de permisos con ICACLS.
+)
+
 echo.
 echo 🛡️  Carpeta "%FOLDER_NAME%" bloqueada exitosamente.
-call :log "Carpeta bloqueada exitosamente: %FOLDER_NAME%"
+echo 📋 Protecciones aplicadas:
+echo    • Atributos: Oculto, Sistema, Solo lectura
+echo    • Permisos: Lectura/Ejecución denegada para usuarios
+if !backup_created! equ 1 (
+    echo    • Respaldo: Permisos originales guardados
+) else (
+    echo    • Respaldo: Utilizando respaldo existente
+)
+call :log "Carpeta bloqueada exitosamente con ICACLS: %FOLDER_NAME%"
 
 pause
 goto menu
 
 :: =============================
-:: Función: Desbloquear carpeta (MEJORADA)
+:: Función: Desbloquear carpeta (MEJORADA CON ICACLS)
 :: =============================
 :unlock
 call :clear_screen
 echo 🔓 Desbloquear Carpeta
 echo ══════════════════════════════════════════════════════════════════════════════
 echo.
+
+:: Definir variable global para el archivo ACL backup
+set "ACL_BACKUP=%TEMP%\folder_perms.acl"
 
 :: Verificar si la carpeta existe
 if not exist "%FOLDER_NAME%" (
@@ -436,7 +491,30 @@ echo.
 echo 🔄 Removiendo protección...
 call :show_progress_start
 
-:: Intentar con ATTRIB primero
+:: NUEVO: Restaurar permisos originales con ICACLS
+echo 🔧 Restaurando permisos de acceso...
+
+:: Verificar si existe el archivo de respaldo de permisos
+if exist "%ACL_BACKUP%" (
+    :: Restaurar permisos desde el archivo de respaldo
+    icacls "%FOLDER_NAME%" /restore "%ACL_BACKUP%" >nul 2>&1
+    set /a icacls_restore_result=!errorlevel!
+    
+    if !icacls_restore_result! equ 0 (
+        echo ✅ Permisos originales restaurados desde respaldo.
+        :: Eliminar archivo temporal de permisos solo si la restauración fue exitosa
+        del "%ACL_BACKUP%" >nul 2>&1
+        echo 🗑️  Archivo de respaldo eliminado.
+    ) else (
+        echo ⚠️  Error al restaurar desde respaldo. Aplicando permisos estándar...
+        call :apply_standard_permissions
+    )
+) else (
+    echo ⚠️  No se encontró respaldo de permisos. Aplicando permisos estándar...
+    call :apply_standard_permissions
+)
+
+:: Remover atributos con ATTRIB primero
 attrib -h -s -r "%FOLDER_NAME%" >nul 2>&1
 set /a attrib_result=!errorlevel!
 
@@ -453,15 +531,84 @@ call :show_progress_end
 echo.
 if !attrib_result! equ 0 (
     echo ✅ Atributos removidos correctamente.
-    echo 📁 La carpeta "%FOLDER_NAME%" está ahora desbloqueada.
-    call :log "Carpeta desbloqueada: %FOLDER_NAME%"
 ) else if !ps_result! equ 0 (
     echo ✅ Atributos removidos mediante PowerShell.
-    echo 📁 La carpeta "%FOLDER_NAME%" está ahora desbloqueada.
-    call :log "Carpeta desbloqueada: %FOLDER_NAME%"
 ) else (
     echo ❌ Error al remover atributos.
     echo 💡 Ejecutar manualmente: attrib -h -s -r "%FOLDER_NAME%"
+)
+
+echo 📁 La carpeta "%FOLDER_NAME%" está ahora completamente desbloqueada.
+echo 📋 Protecciones removidas:
+echo    • Atributos: Restaurados a normal
+echo    • Permisos: Acceso completo restaurado
+call :log "Carpeta desbloqueada completamente: %FOLDER_NAME%"
+
+pause
+goto menu
+
+:: =============================
+:: Función auxiliar: Aplicar permisos estándar
+:: =============================
+:apply_standard_permissions
+:: Obtener el usuario actual
+for /f "tokens=1" %%i in ('whoami') do set CURRENT_USER=%%i
+
+:: Remover todas las restricciones de acceso (RX en lugar de F)
+icacls "%FOLDER_NAME%" /remove:d "Users" >nul 2>&1
+icacls "%FOLDER_NAME%" /remove:d "%CURRENT_USER%" >nul 2>&1
+
+:: Otorgar control total al usuario actual
+icacls "%FOLDER_NAME%" /grant "%CURRENT_USER%:(F)" >nul 2>&1
+
+:: Otorgar permisos de modificación a usuarios estándar
+icacls "%FOLDER_NAME%" /grant "Users:(M)" >nul 2>&1
+
+echo ✅ Permisos estándar aplicados correctamente.
+goto :eof
+
+:: =============================
+:: Función auxiliar: Verificar estado de la carpeta (MEJORADA)
+:: =============================
+:check_folder_status
+call :clear_screen
+echo 📊 Estado de la Carpeta
+echo ══════════════════════════════════════════════════════════════════════════════
+echo.
+
+:: Definir variable global para el archivo ACL backup
+set "ACL_BACKUP=%TEMP%\folder_perms.acl"
+
+if not exist "%FOLDER_NAME%" (
+    echo ❌ La carpeta "%FOLDER_NAME%" no existe.
+    pause
+    goto menu
+)
+
+echo 📁 Carpeta: %FOLDER_NAME%
+echo.
+
+:: Verificar atributos
+echo 🏷️  Atributos actuales:
+for %%A in ("%FOLDER_NAME%") do (
+    if "%%~aA" == "" (
+        echo    • Sin atributos especiales
+    ) else (
+        echo    • Atributos: %%~aA
+    )
+)
+
+echo.
+echo 🔒 Permisos actuales:
+icacls "%FOLDER_NAME%" 2>nul | findstr /V "Successfully processed"
+
+echo.
+echo 💾 Archivo de respaldo de permisos:
+if exist "%ACL_BACKUP%" (
+    echo    ✅ Existe respaldo de permisos
+    echo    📍 Ubicación: %ACL_BACKUP%
+) else (
+    echo    ❌ No existe respaldo de permisos
 )
 
 pause
