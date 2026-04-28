@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ZIP
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}" -replace 'v', ''
+          $files = @(
+            "CryptoUtils.ps1", "zeus_core.ps1",
+            "zeus_config.json", "zeus_launcher.bat",
+            "verify_integrity.ps1", "folders_registry.json",
+            "bip39_wordlist.txt",
+            "LICENSE", "README.md", "CHANGELOG.md",
+            ".gitignore"
+          )
+          Compress-Archive -Path $files -DestinationPath "zeus-$version.zip"
+
+          $hash = (Get-FileHash "zeus-$version.zip" -Algorithm SHA256).Hash
+          Write-Output "HASH=$hash" >> $env:GITHUB_ENV
+          Write-Output "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Run Tests
+        shell: pwsh
+        run: |
+          Install-Module Pester -Force -Scope CurrentUser
+          Import-Module Pester -Force
+          Invoke-Pester -Path .\Tests\ -Output Detailed
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: zeus-${{ env.VERSION }}.zip
+          body: |
+            ## Zeus v${{ env.VERSION }}
+
+            **SHA-256:** `${{ env.HASH }}`
+
+            See [CHANGELOG.md](CHANGELOG.md) for details.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

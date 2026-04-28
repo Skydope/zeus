@@ -34,7 +34,7 @@ function Register-Integrity {
     )
 
     $scriptsToCheck = @(
-        "$PSScriptRoot\CryptoUtils.ps1",
+        "$PSScriptRoot\Private\CryptoUtils.ps1",
         "$PSScriptRoot\zeus_core.ps1",
         $ConfigPath
     )
@@ -77,7 +77,7 @@ function Check-Integrity {
     }
 
     $scriptsToCheck = @(
-        "$PSScriptRoot\CryptoUtils.ps1",
+        "$PSScriptRoot\Private\CryptoUtils.ps1",
         "$PSScriptRoot\zeus_core.ps1",
         $ConfigPath
     )

@@ -3,8 +3,10 @@
 # Archivos de seguridad (NUNCA committear)
 *.hash
 *.key
-auth.*
-recovery.*
+auth.hash
+auth.key
+recovery.hash
+recovery.key
 
 # Archivos encriptados/desencriptados
 *.aes
@@ -27,4 +29,5 @@ temp_*
 # Documentación interna (no forma parte del proyecto distribuible)
 improve.md
 PLAN.md
+plan-2.md
 scoop.md

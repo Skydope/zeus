@@ -1,0 +1,25 @@
+name: Tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Pester
+        shell: pwsh
+        run: Install-Module Pester -Force -Scope CurrentUser
+
+      - name: Run CryptoUtils Tests
+        shell: pwsh
+        run: |
+          Import-Module Pester -Force
+          Invoke-Pester -Path .\Tests\CryptoUtils.Tests.ps1 -Output Detailed
+
+      - name: Run Auth Tests
+        shell: pwsh
+        run: |
+          Import-Module Pester -Force
+          Invoke-Pester -Path .\Tests\Auth.Tests.ps1 -Output Detailed
