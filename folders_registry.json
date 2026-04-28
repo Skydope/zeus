@@ -1,0 +1,18 @@
+# Zeus v5.0 — folders_registry.json
+# Registro de carpetas protegidas (FUNC-04)
+
+{
+  "version": 1,
+  "folders": [
+    {
+      "id": "default",
+      "name": "Global",
+      "tag": "Info",
+      "path": "%APPDATA%\\Global",
+      "state": "unlocked",
+      "created_at": null,
+      "locked_at": null,
+      "permissions_backup": null
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+# Zeus Security Utilities — .gitignore
+
+# Archivos de seguridad (NUNCA committear)
+*.hash
+*.key
+auth.*
+recovery.*
+
+# Archivos encriptados/desencriptados
+*.aes
+*.decrypted
+
+# Reportes de auditoría (se generan en el directorio del proyecto)
+audit_*.csv
+audit_*.html
+
+# Releases
+zeus-*.zip
+
+# Backups
+*.backup.*
+
+# Archivos temporales
+folder_perms.acl
+temp_*
+
+# Documentación interna (no forma parte del proyecto distribuible)
+improve.md
+PLAN.md
+scoop.md

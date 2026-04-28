@@ -1,0 +1,27 @@
+{
+  "version": "5.0",
+  "security": {
+    "max_login_attempts": 5,
+    "lockout_duration_seconds": 300,
+    "pbkdf2_iterations": 100000,
+    "log_max_size_bytes": 1048576,
+    "log_retention_days": 90,
+    "execution_policy": "Bypass",
+    "authorized_user": ""
+  },
+  "paths": {
+    "hash_file": "%APPDATA%\\Zeus\\auth.hash",
+    "log_file": "%APPDATA%\\Zeus\\Logs\\activity.log",
+    "integrity_file": "%APPDATA%\\Zeus\\integrity.sha256",
+    "recovery_key_file": "%APPDATA%\\Zeus\\recovery.key"
+  },
+  "folder": {
+    "name": "Global",
+    "tag": "Info"
+  },
+  "recovery": {
+    "enabled": true,
+    "word_count": 24,
+    "language": "en"
+  }
+}
