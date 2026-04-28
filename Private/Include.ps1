@@ -184,7 +184,7 @@ function Write-ActivityLog {
     $combined = "$prevHash|$entry"
     $combinedBytes = [System.Text.Encoding]::UTF8.GetBytes($combined)
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
-    $chainHash = [Convert]::ToHexString($sha256.ComputeHash($combinedBytes)).ToLowerInvariant()
+    $chainHash = [System.BitConverter]::ToString($sha256.ComputeHash($combinedBytes)).Replace('-', '').ToLowerInvariant()
 
     Add-Content -Path $LogFile -Value "$entry | CHAIN:$chainHash"
 }
@@ -1229,7 +1229,7 @@ function New-LegacyRecoveryKey {
 
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
     $phraseBytes = [System.Text.Encoding]::UTF8.GetBytes($phrase)
-    $phraseHash = [Convert]::ToHexString($sha256.ComputeHash($phraseBytes)).ToLowerInvariant()
+    $phraseHash = [System.BitConverter]::ToString($sha256.ComputeHash($phraseBytes)).Replace('-', '').ToLowerInvariant()
 
     $dir = Split-Path $OutputFile -Parent
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -1276,7 +1276,7 @@ function New-RecoveryKey {
 
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
     $phraseBytes = [System.Text.Encoding]::UTF8.GetBytes($phrase)
-    $phraseHash = [Convert]::ToHexString($sha256.ComputeHash($phraseBytes)).ToLowerInvariant()
+    $phraseHash = [System.BitConverter]::ToString($sha256.ComputeHash($phraseBytes)).Replace('-', '').ToLowerInvariant()
 
     $dir = Split-Path $OutputFile -Parent
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -1309,7 +1309,7 @@ function Test-RecoveryKey {
     $entry = Get-Content $RecoveryFile -Raw | ConvertFrom-Json
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
     $phraseBytes = [System.Text.Encoding]::UTF8.GetBytes($Phrase.Trim())
-    $phraseHash = [Convert]::ToHexString($sha256.ComputeHash($phraseBytes)).ToLowerInvariant()
+    $phraseHash = [System.BitConverter]::ToString($sha256.ComputeHash($phraseBytes)).Replace('-', '').ToLowerInvariant()
 
     return $entry.hash -eq $phraseHash
 }
@@ -1341,7 +1341,7 @@ function Export-AuditReport {
         $allText += "$prevHash|$entry`n"
         $sha256 = [System.Security.Cryptography.SHA256]::Create()
         $combinedBytes = [System.Text.Encoding]::UTF8.GetBytes("$prevHash|$entry")
-        $chainHash = [Convert]::ToHexString($sha256.ComputeHash($combinedBytes)).ToLowerInvariant()
+        $chainHash = [System.BitConverter]::ToString($sha256.ComputeHash($combinedBytes)).Replace('-', '').ToLowerInvariant()
 
         $escaped = $entry -replace '"', '""'
         $csvLines += '"' + $escaped + '","' + $chainHash + '"'
@@ -1428,3 +1428,37 @@ function Close-Zeus {
     Start-Sleep -Seconds 1
 }
 
+
+# SIG # Begin signature block
+# MIIFwgYJKoZIhvcNAQcCoIIFszCCBa8CAQExDzANBglghkgBZQMEAgEFADB5Bgor
+# BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCEdWO+NYh1xA9/
+# wOgDEWUdxW5Vh8fmSNVURzUkVqBCmqCCAygwggMkMIICDKADAgECAhAYpaLSdtV3
+# jk521IDMuTVeMA0GCSqGSIb3DQEBCwUAMCoxEDAOBgNVBAoMB1NreWRvcGUxFjAU
+# BgNVBAMMDVpldXMgU2VjdXJpdHkwHhcNMjYwNDI4MTEzNjU1WhcNMjkwNDI4MTE0
+# NjU1WjAqMRAwDgYDVQQKDAdTa3lkb3BlMRYwFAYDVQQDDA1aZXVzIFNlY3VyaXR5
+# MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr6KrFrWC0gfQfwQs4e3P
+# xXAFkgHrjb0gSNRyb+T3eqHA3QIon8Gt/KVE1grLfMQJ11eeHPbnlvYtyhfNqQ/H
+# cCCKDLjKV0wi+awmTJbGDO3RBmU0q3zvTUKPATqTXltbcAmlIoYnAM8zGcR6hEBR
+# k9ST1oR3x5C/y6QLfdJ4KVWNKMD+lZ+606YyUeulenL7ypLweAsDySK0NLTZ55kc
+# e5zOwpUHq2h6KwBwTJ6lZyyynImn/aLLDw3ja7mYPaLXIN0T4JLnKeDGtyrftAcX
+# k1Zadam9TV5vZcmhH3pLiJQv86dcYNmlM7h1CXpfzKowzUSQILLYlpxeUHOahKDt
+# 8QIDAQABo0YwRDAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwMw
+# HQYDVR0OBBYEFC10noutgxXGDwv9lqO/PQaL+QOrMA0GCSqGSIb3DQEBCwUAA4IB
+# AQBzzqJWQG+C4OI+JpIjhfsaCz3wYDCaT50//ldeDXOQ8O0SkQbb8PTt6MMG5AE4
+# fgbrzjp1wfBzI3ZPzUQb69vOWcwECuzCU96tCzv4c1iq0xk0tnpKhqpBG4ezt4lt
+# 0TdIo7B2iikZK6AnZPCFJGLJqpd03OKxnqgqXb+3OAWKJZwGj5A3atkugLWKwQ5l
+# 0mi1vOuZBDp4HdkQ+h2hjLxZU9bhzrNo+QKK8oALgdWPYsWXY9jOAvqqOy235iJw
+# aZam8QI1AZevvuodtgBigfOo7/yAYgfHMnku3HXKIoJSsA61uG/7dvz6iHwnAOzn
+# 9yloTMEV1XCzjBl/EavpyD5EMYIB8DCCAewCAQEwPjAqMRAwDgYDVQQKDAdTa3lk
+# b3BlMRYwFAYDVQQDDA1aZXVzIFNlY3VyaXR5AhAYpaLSdtV3jk521IDMuTVeMA0G
+# CWCGSAFlAwQCAQUAoIGEMBgGCisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZI
+# hvcNAQkDMQwGCisGAQQBgjcCAQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcC
+# ARUwLwYJKoZIhvcNAQkEMSIEIGFNPuAHC+AL6FUF18SNd/EzcgZt3RN8/SZYChX6
+# mdimMA0GCSqGSIb3DQEBAQUABIIBAAkJmbplWdujqSotvSU5glfWJn0o8h94/JFS
+# Y8MYZ9gUsk/BlOqqcV0rCcU8e8WA7xLhqcEyN0KkVVHW0qNol02l7vSmg4iiepk5
+# kHCPJPaxq5el3xbBPwrPV+VReb+64WUfRXCM6oS7hYLtE+TMiOjjnegtqXPOszNG
+# FAd7DxmZbYPJaZ+EfiVJczatNn/Io3pCflqtF9qCCWa02cLgsijPbPU7k5ix+Gbx
+# btL1ZL6AP5174GrBRru9A+I8AgBtpQ1DKH1nidCSKEDxNazcyqU5cutoC9g5c8Or
+# 7kiEuzEy/UDfKh/Do1sLgN/s3DjgMXfltsPt/XjTm0MxmpFVrxg=
+# SIG # End signature block
