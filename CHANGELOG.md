@@ -1,5 +1,23 @@
 # Changelog
 
+## [5.0.1] - 2026-04-28
+
+### Fixed
+- `Clear-TempFiles`: scope frágil de `$config` reemplazado por parámetro explícito
+- `Clear-TempFiles`: limpia ACLs multi-folder (`folder_perms_*.acl`)
+- `folders_registry.json`: comentarios inválidos removidos (PS 5.1 no soporta JSON con comentarios)
+- Off-by-one en parseo de magic bytes ZEUS5 (5 bytes, no 6) — decrypt y tests corregidos
+- `[CryptographicOperations]::FixedTimeEquals` reemplazado por implementación manual constant-time (compatibilidad .NET Framework)
+- Emojis `🔒🔓` reemplazados por `[L]`/`[U]` (PowerShell 5.1 no los parsea en scripts)
+- `New-RecoveryKey`: buscaba `bip39_wordlist.txt` en `Private/` en vez de la raíz
+- `Test-LoginAttempt`: ya no depende de class wrapper `[CryptoUtils.PasswordValidator]`
+- `Tests/*`: paths, class wrappers, type resolution, y Get-Content scalar en PS 5.1
+- `.gitignore`: `folder_perms.acl` → `folder_perms_*.acl`
+- `README.md`: menú actualizado con opción 6 Administrar carpetas
+
+### Tests
+- 30/30 tests Pester 5 pasando (19 CryptoUtils + 11 Auth)
+
 ## [5.0.0] - 2025
 
 ### Added

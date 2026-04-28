@@ -1,4 +1,4 @@
-# Zeus v5.0 — CryptoUtils.ps1
+﻿# Zeus v5.0 — CryptoUtils.ps1
 # Funciones criptográficas puras para Zeus Security Utilities
 # Aucune logique de negocio - solo operaciones criptográficas
 

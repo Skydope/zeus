@@ -1,4 +1,4 @@
-# Zeus v5.0 — zeus_core.ps1
+﻿# Zeus v5.0 — zeus_core.ps1
 # Standalone entry point (thin wrapper around Private/ functions)
 
 param(

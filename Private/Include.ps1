@@ -1,4 +1,4 @@
-# Zeus v5.0 — Private/Include.ps1
+﻿# Zeus v5.0 — Private/Include.ps1
 # All core functions (dot-sourced by module and standalone script)
 
 $SCRIPT_DIR = $PSScriptRoot
@@ -30,19 +30,26 @@ function Load-Config {
         exit 1
     }
 
-    $config = Get-Content $Path -Raw | ConvertFrom-Json
+    $obj = Get-Content $Path -Raw | ConvertFrom-Json
 
-    $config.paths.hash_file = Resolve-PathVariables $config.paths.hash_file
-    $config.paths.log_file = Resolve-PathVariables $config.paths.log_file
-    $config.paths.integrity_file = Resolve-PathVariables $config.paths.integrity_file
-    if ($config.paths.recovery_key_file) {
-        $config.paths.recovery_key_file = Resolve-PathVariables $config.paths.recovery_key_file
+    $obj.paths.hash_file = Resolve-PathVariables $obj.paths.hash_file
+    $obj.paths.log_file = Resolve-PathVariables $obj.paths.log_file
+    $obj.paths.integrity_file = Resolve-PathVariables $obj.paths.integrity_file
+    if ($obj.paths.recovery_key_file) {
+        $obj.paths.recovery_key_file = Resolve-PathVariables $obj.paths.recovery_key_file
     }
 
-    $logDir = Split-Path $config.paths.log_file -Parent
+    $logDir = Split-Path $obj.paths.log_file -Parent
     if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
 
-    $config.session_id = $SESSION_ID
+    $config = @{
+        version   = $obj.version
+        security  = $obj.security
+        paths     = $obj.paths
+        folder    = $obj.folder
+        recovery  = $obj.recovery
+        session_id = $SESSION_ID
+    }
     return $config
 }
 
@@ -191,6 +198,7 @@ function Write-ActivityLog {
 
 function Show-Header {
     Clear-Host
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     Write-Host @"
 
                       ▒███████▒▓█████  █    ██   ██████                      z$$$$P
@@ -545,11 +553,12 @@ function Show-MainMenu {
     9.  Estado del sistema
     10. Mantenimiento de logs
     11. Exportar reporte de auditoria
+    12.  Ver manual de usuario
     0.  Salir
 
 "@ -ForegroundColor Cyan
 
-        $option = Read-Host "    Elija una opcion (0-11)"
+        $option = Read-Host "    Elija una opcion (0-12)"
         Write-Host ""
 
         switch ($option) {
@@ -564,6 +573,7 @@ function Show-MainMenu {
             '9' { Show-SystemStatus -Config $Config }
             '10' { Invoke-LogMaintenance -Config $Config }
             '11' { Export-AuditReport -Config $Config }
+            '12' { Show-Manual -Config $Config }
             '0' {
                 $global:zeus_running = $false
                 Close-Zeus -Config $Config
@@ -1417,6 +1427,39 @@ $($htmlRows -join "`n")
 
     Write-ActivityLog -Message "Reporte de auditoria exportado" -LogFile $config.paths.log_file
 
+    Pause
+}
+
+function Show-Manual {
+    param([hashtable]$Config)
+
+    $manualPath = "$PSScriptRoot\..\MANUAL.md"
+    $resolved = Resolve-PathVariables $manualPath
+
+    if (-not (Test-Path $resolved)) {
+        Write-Host "    No se encontro el manual en $resolved" -ForegroundColor Red
+        Pause
+        return
+    }
+
+    Clear-Host
+    Write-Host "[!] Manual de Usuario" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "    Abriendo MANUAL.md..." -ForegroundColor Yellow
+    Write-Host "    El manual se abrira en su editor predeterminado." -ForegroundColor Gray
+    Write-Host "    Si no se abre, puede acceder directamente en:" -ForegroundColor Gray
+    Write-Host "    $resolved" -ForegroundColor Cyan
+    Write-Host ""
+
+    try {
+        Start-Process $resolved
+        Write-Host "    [OK] Manual abierto." -ForegroundColor Green
+    } catch {
+        Write-Host "    No se pudo abrir el manual automaticamente." -ForegroundColor Yellow
+        Write-Host "    Abra el archivo manualmente: $resolved" -ForegroundColor Cyan
+    }
+
+    Write-ActivityLog -Message "Manual de usuario abierto" -LogFile $config.paths.log_file
     Pause
 }
 

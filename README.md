@@ -34,8 +34,9 @@ Menú principal:
   8.  Ver logs de actividad
   9.  Estado del sistema
   10. Mantenimiento de logs
-  11. Exportar reporte de auditoría
-  0.  Salir
+   11. Exportar reporte de auditoría
+   12. Ver manual de usuario
+   0.  Salir
 ```
 
 ## Características
