@@ -1,7 +1,7 @@
 BeforeAll {
     $scriptRoot = Split-Path -Parent $PSScriptRoot
-    . "$scriptRoot\CryptoUtils.ps1"
-    . "$scriptRoot\zeus_core.ps1"
+    . "$scriptRoot\Private\CryptoUtils.ps1"
+    . "$scriptRoot\Private\Include.ps1"
 }
 
 Describe 'Test-LoginAttempt' {
@@ -9,7 +9,7 @@ Describe 'Test-LoginAttempt' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
             $securePass = ConvertTo-SecureString 'AuthTestPass' -AsPlainText -Force
-            [CryptoUtils.PasswordHasher]::Save($securePass, $tempFile)
+            Save-PasswordHash -Password $securePass -HashFile $tempFile
             $valid = Test-LoginAttempt -Password $securePass -HashFile $tempFile
             $valid | Should -Be $true
         } finally {
@@ -21,7 +21,7 @@ Describe 'Test-LoginAttempt' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
             $correct = ConvertTo-SecureString 'CorrectPass' -AsPlainText -Force
-            [CryptoUtils.PasswordHasher]::Save($correct, $tempFile)
+            Save-PasswordHash -Password $correct -HashFile $tempFile
             $wrong = ConvertTo-SecureString 'WrongPass' -AsPlainText -Force
             $valid = Test-LoginAttempt -Password $wrong -HashFile $tempFile
             $valid | Should -Be $false
@@ -33,16 +33,16 @@ Describe 'Test-LoginAttempt' {
 
 Describe 'Write-ActivityLog' {
     It 'creates a log file and writes entries' {
-        $tempLog = [System.IO.Path]::GetTempFileName()
+        $tempLog = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), [System.IO.Path]::GetRandomFileName())
         try {
             Write-ActivityLog -Message 'Test entry 1' -LogFile $tempLog
-            $content = Get-Content $tempLog
+            $content = @(Get-Content $tempLog)
             $content.Count | Should -Be 1
             $content[0] | Should -Match 'Test entry 1'
             $content[0] | Should -Match 'CHAIN:'
 
             Write-ActivityLog -Message 'Test entry 2' -LogFile $tempLog
-            $content = Get-Content $tempLog
+            $content = @(Get-Content $tempLog)
             $content.Count | Should -Be 2
         } finally {
             Remove-Item $tempLog -Force -ErrorAction SilentlyContinue
@@ -50,12 +50,12 @@ Describe 'Write-ActivityLog' {
     }
 
     It 'chains hashes between entries' {
-        $tempLog = [System.IO.Path]::GetTempFileName()
+        $tempLog = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), [System.IO.Path]::GetRandomFileName())
         try {
             Write-ActivityLog -Message 'First' -LogFile $tempLog
             Write-ActivityLog -Message 'Second' -LogFile $tempLog
 
-            $entries = Get-Content $tempLog
+            $entries = @(Get-Content $tempLog)
             $entries.Count | Should -Be 2
 
             $firstHash = if ($entries[0] -match 'CHAIN:([a-f0-9]+)') { $Matches[1] } else { $null }
@@ -74,7 +74,6 @@ Describe 'Write-ActivityLog' {
 Describe 'Resolve-PathVariables' {
     It 'expands %APPDATA% correctly' {
         $resolved = Resolve-PathVariables -Path '%APPDATA%\Zeus\test'
-        $resolved | Should -Match [regex]::Escape($env:APPDATA)
         $resolved | Should -BeExactly "$env:APPDATA\Zeus\test"
     }
 
@@ -123,7 +122,8 @@ Describe 'Test-RecoveryKey' {
     }
 
     It 'generates BIP-39 words when wordlist exists' {
-        $wordListPath = "$(Split-Path -Parent $PSScriptRoot)\bip39_wordlist.txt"
+        $rootDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+        $wordListPath = "$rootDir\bip39_wordlist.txt"
         if (Test-Path $wordListPath) {
             $tempFile = [System.IO.Path]::GetTempFileName()
             try {

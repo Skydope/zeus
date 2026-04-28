@@ -29,11 +29,12 @@ Menú principal:
   3.  Bloquear carpeta
   4.  Desbloquear carpeta
   5.  Estado de carpeta
-  6.  Cambiar contraseña
-  7.  Ver logs de actividad
-  8.  Estado del sistema
-  9.  Mantenimiento de logs
-  10. Exportar reporte de auditoría
+  6.  Administrar carpetas
+  7.  Cambiar contraseña
+  8.  Ver logs de actividad
+  9.  Estado del sistema
+  10. Mantenimiento de logs
+  11. Exportar reporte de auditoría
   0.  Salir
 ```
 

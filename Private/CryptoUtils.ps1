@@ -4,6 +4,8 @@
 
 using namespace System.Security.Cryptography
 using namespace System.Text
+using namespace System.IO
+using namespace System.Runtime.InteropServices
 
 #region Get-SecureRandomBytes
 function Get-SecureRandomBytes {
@@ -123,8 +125,12 @@ function Test-PasswordHash {
         )
         $inputHashBytes = $pbkdf2.GetBytes(32)
 
-        $match = [CryptographicOperations]::FixedTimeEquals($inputHashBytes, $storedHashBytes)
-        return $match
+        if ($inputHashBytes.Length -ne $storedHashBytes.Length) { return $false }
+        $diff = 0
+        for ($i = 0; $i -lt $inputHashBytes.Length; $i++) {
+            $diff = $diff -bor ($inputHashBytes[$i] -bxor $storedHashBytes[$i])
+        }
+        return $diff -eq 0
     }
     finally {
         if ($null -ne $plainText) {
@@ -200,7 +206,7 @@ function Encrypt-FileAuth {
         $dataToMac = $saltBytes + $ivBytes + $cipherText
         $macBytes = $hmac.ComputeHash($dataToMac)
 
-        $magicBytes = [Text]::Encoding::ASCII.GetBytes("ZEUS5")
+        $magicBytes = [System.Text.Encoding]::ASCII.GetBytes("ZEUS5")
         $output = $magicBytes + $saltBytes + $ivBytes + $macBytes + $cipherText
 
         [File]::WriteAllBytes($OutputFile, $output)
@@ -248,16 +254,16 @@ function Decrypt-FileAuth {
         throw "File too small to be valid ZEUS5 format"
     }
 
-    $magicBytes = $fileBytes[0..5]
+    $magicBytes = $fileBytes[0..4]
     $magicStr = [Text.Encoding]::ASCII.GetString($magicBytes)
     if ($magicStr -ne "ZEUS5") {
         throw "Invalid file format: expected ZEUS5, got $magicStr"
     }
 
-    $saltBytes = $fileBytes[6..37]
-    $ivBytes = $fileBytes[38..53]
-    $storedMacBytes = $fileBytes[54..85]
-    $cipherText = $fileBytes[86..($fileBytes.Length - 1)]
+    $saltBytes = $fileBytes[5..36]
+    $ivBytes = $fileBytes[37..52]
+    $storedMacBytes = $fileBytes[53..84]
+    $cipherText = $fileBytes[85..($fileBytes.Length - 1)]
 
     $plainText = [Marshal]::PtrToStringBSTR([Marshal]::SecureStringToBSTR($Password))
     try {
@@ -281,7 +287,16 @@ function Decrypt-FileAuth {
         $dataToMac = $saltBytes + $ivBytes + $cipherText
         $computedMac = $hmac.ComputeHash($dataToMac)
 
-        if (-not [CryptographicOperations]::FixedTimeEquals($storedMacBytes, $computedMac)) {
+        $macMatch = $true
+        if ($storedMacBytes.Length -ne $computedMac.Length) { $macMatch = $false }
+        else {
+            $md = 0
+            for ($i = 0; $i -lt $storedMacBytes.Length; $i++) {
+                $md = $md -bor ($storedMacBytes[$i] -bxor $computedMac[$i])
+            }
+            $macMatch = $md -eq 0
+        }
+        if (-not $macMatch) {
             throw "HMAC verification failed - file corrupted or tampered"
         }
 
@@ -327,8 +342,7 @@ function Remove-SecureFile {
         return $false
     }
 
-    $fileInfo = [File]::new($FilePath)
-    $fileSize = $fileInfo.Length
+    $fileSize = (Get-Item $FilePath).Length
 
     $random = [RandomNumberGenerator]::Create()
 

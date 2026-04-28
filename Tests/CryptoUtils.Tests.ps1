@@ -1,6 +1,6 @@
 BeforeAll {
     $scriptRoot = Split-Path -Parent $PSScriptRoot
-    . "$scriptRoot\CryptoUtils.ps1"
+    . "$scriptRoot\Private\CryptoUtils.ps1"
 }
 
 Describe 'Get-SecureRandomBytes' {
@@ -87,7 +87,7 @@ Describe 'Encrypt-FileAuth / Decrypt-FileAuth' {
             Encrypt-FileAuth -InputFile $originalFile -OutputFile $encryptedFile -Password $securePass
 
             $encryptedBytes = [System.IO.File]::ReadAllBytes($encryptedFile)
-            $magicStr = [System.Text.Encoding]::ASCII.GetString($encryptedBytes[0..5])
+            $magicStr = [System.Text.Encoding]::ASCII.GetString($encryptedBytes[0..4])
             $magicStr | Should -Be 'ZEUS5'
             $encryptedBytes.Length | Should -BeGreaterThan 86
 
@@ -144,6 +144,12 @@ Describe 'Encrypt-FileAuth / Decrypt-FileAuth' {
     It 'rejects non-ZEUS5 format' {
         $fakeFile = [System.IO.Path]::GetTempFileName()
         try {
+            $bytes = New-Object byte[] 100
+            $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+            $rng.GetBytes($bytes)
+            $bytes[0] = 0x41; $bytes[1] = 0x42; $bytes[2] = 0x43  # "ABC" not "ZEUS5"
+            [System.IO.File]::WriteAllBytes($fakeFile, $bytes)
+
             $pass = ConvertTo-SecureString 'pass' -AsPlainText -Force
             { Decrypt-FileAuth -InputFile $fakeFile -OutputFile ([System.IO.Path]::GetTempFileName()) -Password $pass } |
                 Should -Throw '*Invalid file format*'
@@ -208,8 +214,8 @@ Describe 'Class Wrappers' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
             $securePass = ConvertTo-SecureString 'ClassTestPass' -AsPlainText -Force
-            [CryptoUtils.PasswordHasher]::Save($securePass, $tempFile) | Should -Be $true
-            [CryptoUtils.PasswordValidator]::Validate($securePass, $tempFile) | Should -Be $true
+            Save-PasswordHash -Password $securePass -HashFile $tempFile | Should -Be $true
+            Test-PasswordHash -Password $securePass -HashFile $tempFile | Should -Be $true
         } finally {
             Remove-Item $tempFile -Force -ErrorAction SilentlyContinue
         }
@@ -223,8 +229,8 @@ Describe 'Class Wrappers' {
         try {
             Set-Content -Path $src -Value 'class wrapper test' -NoNewline
             $pass = ConvertTo-SecureString 'pass' -AsPlainText -Force
-            [CryptoUtils.FileEncryptor]::Encrypt($src, $enc, $pass) | Should -Be $true
-            [CryptoUtils.FileDecryptor]::Decrypt($enc, $dec, $pass) | Should -Be $true
+            Encrypt-FileAuth -InputFile $src -OutputFile $enc -Password $pass | Should -Be $true
+            Decrypt-FileAuth -InputFile $enc -OutputFile $dec -Password $pass | Should -Be $true
             (Get-Content $dec -Raw) | Should -Be 'class wrapper test'
         } finally {
             Remove-Item $src, $enc, $dec -Force -ErrorAction SilentlyContinue
@@ -234,7 +240,7 @@ Describe 'Class Wrappers' {
     It 'FileShredder deletes the file' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         Set-Content -Path $tempFile -Value 'shred me' -NoNewline
-        [CryptoUtils.FileShredder]::Shred($tempFile) | Should -Be $true
+        Remove-SecureFile -FilePath $tempFile | Should -Be $true
         Test-Path $tempFile | Should -Be $false
     }
 }

@@ -1,6 +1,3 @@
-# Zeus v5.0 — folders_registry.json
-# Registro de carpetas protegidas (FUNC-04)
-
 {
   "version": 1,
   "folders": [

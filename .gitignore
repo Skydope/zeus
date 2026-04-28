@@ -23,7 +23,7 @@ zeus-*.zip
 *.backup.*
 
 # Archivos temporales
-folder_perms.acl
+folder_perms_*.acl
 temp_*
 
 # Documentación interna (no forma parte del proyecto distribuible)

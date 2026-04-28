@@ -78,7 +78,7 @@ function Select-FolderFromRegistry {
     Write-Host "`n    Carpetas registradas:" -ForegroundColor White
     for ($i = 0; $i -lt $registry.folders.Count; $i++) {
         $f = $registry.folders[$i]
-        $stateSymbol = if ($f.state -eq 'locked') { '🔒' } else { '🔓' }
+        $stateSymbol = if ($f.state -eq 'locked') { '[L]' } else { '[U]' }
         Write-Host "    $($i+1). $stateSymbol $($f.name) [$($f.tag)]" -ForegroundColor Gray
     }
     Write-Host ""
@@ -368,7 +368,7 @@ function Test-LoginAttempt {
         [string]$HashFile
     )
 
-    return [CryptoUtils.PasswordValidator]::Validate($Password, $HashFile)
+    return Test-PasswordHash -Password $Password -HashFile $HashFile
 }
 
 function Initialize-Zeus {
@@ -924,7 +924,7 @@ function Show-FolderManagement {
             Write-Host "    Carpetas registradas:" -ForegroundColor White
             for ($i = 0; $i -lt $registry.folders.Count; $i++) {
                 $f = $registry.folders[$i]
-                $stateSymbol = if ($f.state -eq 'locked') { '🔒' } else { '🔓' }
+                $stateSymbol = if ($f.state -eq 'locked') { '[L]' } else { '[U]' }
                 Write-Host "    $($i+1). $stateSymbol $($f.name) [$($f.tag)] -> $($f.path)" -ForegroundColor Gray
             }
         } else {
@@ -1113,7 +1113,7 @@ function Show-SystemStatus {
     if ($registry.folders.Count -gt 0) {
         foreach ($f in $registry.folders) {
             $fp = Resolve-PathVariables $f.path
-            $stateSymbol = if ($f.state -eq 'locked') { '🔒' } else { '🔓' }
+            $stateSymbol = if ($f.state -eq 'locked') { '[L]' } else { '[U]' }
             $exists = Test-Path $fp
             $existsStr = if ($exists) { "Existe" } else { "No existe" }
             Write-Host "    $stateSymbol $($f.name) [$($f.tag)] - $existsStr" -ForegroundColor Gray
@@ -1175,7 +1175,10 @@ function Invoke-LogMaintenance {
 }
 
 function Clear-TempFiles {
-    param([string]$SessionId)
+    param(
+        [string]$SessionId,
+        [hashtable]$Config
+    )
 
     Clear-Host
     Write-Host "[!] Limpieza de Archivos Temporales" -ForegroundColor Cyan
@@ -1190,7 +1193,7 @@ function Clear-TempFiles {
         "$env:TEMP\temp_count_*.tmp",
         "$env:TEMP\temp_logs_*.tmp",
         "$env:TEMP\temp_trimmed_*.tmp",
-        "$env:TEMP\folder_perms.acl"
+        "$env:TEMP\folder_perms_*.acl"
     )
 
     $cleaned = 0
@@ -1206,7 +1209,7 @@ function Clear-TempFiles {
     }
 
     Write-Host "`n    [OK] Archivos eliminados: $cleaned ($totalSize bytes)" -ForegroundColor Green
-    Write-ActivityLog -Message "Limpieza de temporales: $cleaned archivos ($totalSize bytes)" -LogFile $config.paths.log_file
+    Write-ActivityLog -Message "Limpieza de temporales: $cleaned archivos ($totalSize bytes)" -LogFile $Config.paths.log_file
 
     Pause
 }
@@ -1254,7 +1257,8 @@ function New-RecoveryKey {
         [string]$OutputFile
     )
 
-    $wordListPath = "$SCRIPT_DIR\bip39_wordlist.txt"
+    $rootDir = Split-Path $SCRIPT_DIR -Parent
+    $wordListPath = "$rootDir\bip39_wordlist.txt"
     if (-not (Test-Path $wordListPath)) {
         Write-Warning "BIP-39 wordlist not found. Falling back to legacy recovery key."
         return New-LegacyRecoveryKey -OutputFile $OutputFile
@@ -1422,7 +1426,7 @@ function Close-Zeus {
     $logFile = $Config.paths.log_file
     Write-ActivityLog -Message "=== Cerrando Zeus Security v5.0 [$SESSION_ID] desde $env:COMPUTERNAME ===" -LogFile $logFile
 
-    Clear-TempFiles -SessionId $SESSION_ID
+    Clear-TempFiles -SessionId $SESSION_ID -Config $Config
 
     Write-Host "`n    [!] Sesion cerrada de forma segura." -ForegroundColor Green
     Start-Sleep -Seconds 1
