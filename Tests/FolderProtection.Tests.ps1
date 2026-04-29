@@ -144,12 +144,14 @@ Describe 'Invoke-ApplyFolderProtection (attrib)' {
     }
 
     AfterEach {
-        if (Test-Path $script:testDir) {
-            & attrib -h -s -r $script:testDir 2>$null
-            $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
-            if ($item) { $item.Attributes = 'Normal' }
-            Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
-        }
+        try {
+            if (Test-Path $script:testDir) {
+                & attrib -h -s -r $script:testDir 2>$null
+                $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
+                if ($item) { try { $item.Attributes = 'Normal' } catch {} }
+                Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
+            }
+        } catch {}
     }
 
     It 'sets Hidden, System, ReadOnly attributes on folder' {
@@ -211,10 +213,12 @@ Describe 'Invoke-RemoveFolderProtection (attrib)' {
     }
 
     AfterEach {
-        & attrib -h -s -r $script:testDir 2>$null
-        $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
-        if ($item) { $item.Attributes = 'Normal' }
-        Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
+        try {
+            & attrib -h -s -r $script:testDir 2>$null
+            $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
+            if ($item) { try { $item.Attributes = 'Normal' } catch {} }
+            Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
+        } catch {}
         Remove-Item "$env:TEMP\folder_perms_${script:testId}.acl" -Force -ErrorAction SilentlyContinue
     }
 
@@ -260,7 +264,7 @@ Describe 'Invoke-ApplyFolderProtection (icacls)' -Skip:(!$script:isAdmin) {
     AfterEach {
         & attrib -h -s -r $script:testDir 2>$null
         $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
-        if ($item) { $item.Attributes = 'Normal' }
+        if ($item) { try { $item.Attributes = 'Normal' } catch {} }
         Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
         Remove-Item "$env:TEMP\folder_perms_${script:testId}.acl" -Force -ErrorAction SilentlyContinue
     }
@@ -295,7 +299,7 @@ Describe 'Invoke-RemoveFolderProtection (icacls)' -Skip:(!$script:isAdmin) {
     AfterEach {
         & attrib -h -s -r $script:testDir 2>$null
         $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
-        if ($item) { $item.Attributes = 'Normal' }
+        if ($item) { try { $item.Attributes = 'Normal' } catch {} }
         Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
         Remove-Item "$env:TEMP\folder_perms_${script:testId}.acl" -Force -ErrorAction SilentlyContinue
     }
@@ -343,10 +347,12 @@ Describe 'Write-ActivityLog calls in folder protection' {
     }
 
     AfterEach {
-        & attrib -h -s -r $script:testDir 2>$null
-        $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
-        if ($item) { $item.Attributes = 'Normal' }
-        Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
+        try {
+            & attrib -h -s -r $script:testDir 2>$null
+            $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
+            if ($item) { try { $item.Attributes = 'Normal' } catch {} }
+            Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
+        } catch {}
         Remove-Item "$env:TEMP\folder_perms_${script:testId}.acl" -Force -ErrorAction SilentlyContinue
     }
 
@@ -501,7 +507,7 @@ Describe 'Unlock-ProtectedFolder (mocked)' {
 
     AfterAll {
         $item = Get-Item $script:unlockDir -Force -ErrorAction SilentlyContinue
-        if ($item) { $item.Attributes = 'Normal' }
+        if ($item) { try { $item.Attributes = 'Normal' } catch {} }
         Remove-Item $script:unlockDir -Force -Recurse -ErrorAction SilentlyContinue
         Remove-Item "$env:TEMP\zeus_test_unlock.log" -Force -ErrorAction SilentlyContinue
         Remove-Item "$env:TEMP\zeus_test_hash_unlock.txt" -Force -ErrorAction SilentlyContinue
@@ -568,7 +574,7 @@ Describe 'Show-FolderStatus (mocked)' {
 
     AfterAll {
         $item = Get-Item $script:statusDir -Force -ErrorAction SilentlyContinue
-        if ($item) { $item.Attributes = 'Normal' }
+        if ($item) { try { $item.Attributes = 'Normal' } catch {} }
         Remove-Item $script:statusDir -Force -Recurse -ErrorAction SilentlyContinue
         Remove-Item "$env:TEMP\zeus_test_status.log" -Force -ErrorAction SilentlyContinue
     }
