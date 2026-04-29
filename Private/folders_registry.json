@@ -1,0 +1,15 @@
+{
+  "folders": [
+    {
+      "id": "msxqemplelk",
+      "created_at": "2026-04-28T09:45:57",
+      "state": "unlocked",
+      "name": "Global",
+      "permissions_backup": null,
+      "path": "%APPDATA%\\\\Global",
+      "tag": "Info",
+      "locked_at": null
+    }
+  ],
+  "version": 1
+}

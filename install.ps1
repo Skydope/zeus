@@ -52,8 +52,22 @@ function Remove-FromPath {
 }
 
 Clear-Host
-Write-Host "=== Zeus Security Utilities - Instalador ===" -ForegroundColor Cyan
-Write-Host ""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Write-Host @"
+
+                      ▒███████▒▓█████  █    ██   ██████                      z$$$$P
+                      ▒ ▒ ▒ ▄▀░▓█   ▀  ██  ▓██▒▒██    ▒                     d$$$$"
+                      ░ ▒ ▄▀▒░ ▒███   ▓██  ▒██░░ ▓██▄                      .$$$$$
+                        ▄▀▒   ░▒▓█  ▄ ▓▓█  ░██░  ▒   ██▒                  z$$$$$
+                      ▒███████▒░▒████▒▒▒█████▓ ▒██████▒▒                 z$$$$P
+                      ░▒▒ ▓░▒░▒░░ ▒░ ░░▒▓▒ ▒ ▒ ▒ ▒▓▒ ▒ ░                d$$$$$$$$$$"
+                      ░░▒ ▒ ░ ▒ ░ ░  ░░░▒░ ░ ░ ░ ░▒  ░ ░               *******$$$
+                      ░ ░ ░ ░ ░   ░    ░░░ ░ ░ ░  ░  ░                      .$$$
+                        ░ ░       ░  ░   ░           ░                     .$$"
+                      ░                                                   4$P"
+                    🔐 UTILIDADES DE SEGURIDAD v5.0 — Instalador 🔐      z$"
+                         Desarrollado por Skydope                       zP
+"@ -ForegroundColor Green
 
 if (-not $InstallDir) {
     $InstallDir = if ($MachineWide) { "$env:ProgramFiles\Zeus" } else { "$env:LOCALAPPDATA\Zeus" }
@@ -90,9 +104,27 @@ if ($Uninstall) {
     if (Test-Path $lnk) { Remove-Item $lnk -Force; Write-Step "Acceso directo eliminado" }
 
     Write-Host ""
-    Write-Host "[OK] Zeus desinstalado." -ForegroundColor Green
-    Write-Host "    Los archivos en $InstallDir se pueden eliminar manualmente." -ForegroundColor Gray
-    Write-Host "    Los datos de usuario en %APPDATA%\Zeus\ NO se modificaron." -ForegroundColor Gray
+    Write-Host "[OK] Componentes de Zeus desinstalados." -ForegroundColor Green
+    Write-Host ""
+
+    $resp = Read-Host "    ?Eliminar tambien los directorios de instalacion y datos de usuario? (s/N)"
+    if ($resp -match '^(s|S|y|Y)$') {
+        if (Test-Path $InstallDir) {
+            Remove-Item $InstallDir -Recurse -Force
+            Write-Step "Directorio de instalacion eliminado: $InstallDir"
+        }
+        $userDataDir = "$env:APPDATA\Zeus"
+        if (Test-Path $userDataDir) {
+            Remove-Item $userDataDir -Recurse -Force
+            Write-Step "Datos de usuario eliminados: $userDataDir"
+        }
+        Write-Host ""
+        Write-Host "[OK] Zeus eliminado por completo." -ForegroundColor Green
+    } else {
+        Write-Host "    Los archivos en $InstallDir se pueden eliminar manualmente." -ForegroundColor Gray
+        Write-Host "    Los datos de usuario en %APPDATA%\Zeus\ NO se modificaron." -ForegroundColor Gray
+    }
+
     exit 0
 }
 
