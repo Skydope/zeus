@@ -22,8 +22,7 @@ jobs:
             "zeus_core.ps1", "zeus_config.json", "zeus_launcher.bat",
             "verify_integrity.ps1", "folders_registry.json",
             "bip39_wordlist.txt",
-            "Private\CryptoUtils.ps1", "Private\Include.ps1",
-            "Public\Start-Zeus.ps1",
+            "Private", "Public",
             "install.ps1",
             "LICENSE", "README.md", "CHANGELOG.md",
             ".gitignore"
