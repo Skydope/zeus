@@ -196,6 +196,28 @@ function Write-ActivityLog {
     Add-Content -Path $LogFile -Value "$entry | CHAIN:$chainHash"
 }
 
+function Show-ProgressBar {
+    param(
+        [int]$Current,
+        [int]$Total,
+        [string]$Message = "",
+        [int]$BarSize = 30
+    )
+
+    if ($Total -le 0) { return }
+
+    $percent = [math]::Min(100, [math]::Max(0, ($Current / $Total) * 100))
+    $filled = [math]::Floor(($Current / $Total) * $BarSize)
+    $empty = $BarSize - $filled
+
+    $bar = "█" * $filled + "░" * $empty
+    $msg = if ($Message) { " $Message" } else { "" }
+
+    Write-Host "`r    [$bar] $($percent.ToString('0'))%$msg" -NoNewline
+
+    if ($Current -ge $Total) { Write-Host "" }
+}
+
 function Show-Header {
     Clear-Host
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8

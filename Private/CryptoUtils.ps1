@@ -349,10 +349,12 @@ function Remove-SecureFile {
     $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 
     for ($i = 0; $i -lt $Passes; $i++) {
+        Show-ProgressBar -Current $i -Total $Passes -Message "Sobrescribiendo $(Split-Path $FilePath -Leaf)"
         $overwriteBytes = New-Object byte[] $fileSize
         $random.GetBytes($overwriteBytes)
         [System.IO.File]::WriteAllBytes($FilePath, $overwriteBytes)
     }
+    Show-ProgressBar -Current $Passes -Total $Passes
 
     [System.IO.File]::Delete($FilePath)
     return $true

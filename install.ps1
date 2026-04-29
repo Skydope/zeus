@@ -21,6 +21,22 @@ $requiredFiles = @(
 function Write-Step { param([string]$Msg) Write-Host "  [$([char]0x2714)] $Msg" -ForegroundColor Green }
 function Write-Warn { param([string]$Msg) Write-Host "  [!] $Msg" -ForegroundColor Yellow }
 function Write-Err  { param([string]$Msg) Write-Host "  [x] $Msg" -ForegroundColor Red }
+function Show-ProgressBar {
+    param(
+        [int]$Current,
+        [int]$Total,
+        [string]$Message = "",
+        [int]$BarSize = 30
+    )
+    if ($Total -le 0) { return }
+    $percent = [math]::Min(100, [math]::Max(0, ($Current / $Total) * 100))
+    $filled = [math]::Floor(($Current / $Total) * $BarSize)
+    $empty = $BarSize - $filled
+    $bar = "█" * $filled + "░" * $empty
+    $msg = if ($Message) { " $Message" } else { "" }
+    Write-Host "`r    [$bar] $($percent.ToString('0'))%$msg" -NoNewline
+    if ($Current -ge $Total) { Write-Host "" }
+}
 
 function Test-Admin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -182,13 +198,17 @@ if (Test-Path $InstallDir) {
 
 # --- COPY FILES ---
 Write-Host "[4/8] Copiando archivos..." -ForegroundColor White
-foreach ($f in $requiredFiles) {
+$fileCount = $requiredFiles.Count
+for ($idx = 0; $idx -lt $fileCount; $idx++) {
+    $f = $requiredFiles[$idx]
+    Show-ProgressBar -Current $idx -Total $fileCount -Message "Copiando $f"
     $src = Join-Path $sourceDir $f
     $dstDir = Split-Path (Join-Path $InstallDir $f) -Parent
     if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
     Copy-Item -Path $src -Destination (Join-Path $InstallDir $f) -Force
 }
-Write-Step "$($requiredFiles.Count) archivos copiados a $InstallDir"
+Show-ProgressBar -Current $fileCount -Total $fileCount
+Write-Step "$fileCount archivos copiados a $InstallDir"
 
 # --- SHIM ---
 Write-Host "[5/8] Creando shim zeus.cmd..." -ForegroundColor White
