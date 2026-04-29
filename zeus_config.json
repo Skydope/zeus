@@ -19,6 +19,9 @@
     "name": "Global",
     "tag": "Info"
   },
+  "features": {
+    "efs_enabled": false
+  },
   "recovery": {
     "enabled": true,
     "word_count": 24,

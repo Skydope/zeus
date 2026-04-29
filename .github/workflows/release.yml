@@ -16,10 +16,12 @@ jobs:
         run: |
           $version = "${{ github.ref_name }}" -replace 'v', ''
           $files = @(
-            "CryptoUtils.ps1", "zeus_core.ps1",
-            "zeus_config.json", "zeus_launcher.bat",
+            "Zeus.psd1", "Zeus.psm1",
+            "zeus_core.ps1", "zeus_config.json", "zeus_launcher.bat",
             "verify_integrity.ps1", "folders_registry.json",
             "bip39_wordlist.txt",
+            "Private\CryptoUtils.ps1", "Private\Include.ps1",
+            "Public\Start-Zeus.ps1",
             "LICENSE", "README.md", "CHANGELOG.md",
             ".gitignore"
           )

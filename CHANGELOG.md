@@ -14,8 +14,14 @@
 - `icacls`: ahora reporta `[!] Error al bloquear carpeta` en vez de `[OK]` cuando los permisos no se aplicaron realmente
 - Backup de ACLs ya no se elimina si `/restore` falla (evita pérdida irreversible de permisos)
 
+### Added
+- EFS (Encrypting File System) opcional para carpetas protegidas (MED-01): encriptación NTFS vía `[System.IO.FileSystemInfo]::Encrypt()` al bloquear y `::Decrypt()` al desbloquear
+- `Test-EFSCapability`: verifica NTFS y existencia de cert EFS antes de aplicar
+- `Get-EFSCertInfo`: obtiene thumbprint del certificado EFS actual
+- Flag `features.efs_enabled` en `zeus_config.json` (default `false`)
+
 ### Tests
-- 30/30 tests Pester 5 pasando (19 CryptoUtils + 11 Auth)
+- 34/34 tests Pester 5 pasando (19 CryptoUtils + 15 Auth)
 
 ## [5.0.1] - 2026-04-28
 

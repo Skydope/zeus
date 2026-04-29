@@ -713,8 +713,30 @@ function Invoke-DecryptFile {
     Pause
 }
 
+function Test-EFSCapability {
+    param([string]$FolderPath)
+    try {
+        $drive = (Get-Item $FolderPath -Force).PSDrive
+        $driveInfo = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DeviceID='${drive}:'" -ErrorAction Stop
+        if ($driveInfo.FileSystem -ne 'NTFS') { return $false }
+        $efsCerts = Get-ChildItem Cert:\CurrentUser\My |
+            Where-Object { $_.EnhancedKeyUsageList -match 'Encrypting File System' }
+        return ($efsCerts.Count -gt 0)
+    } catch { return $false }
+}
+
+function Get-EFSCertInfo {
+    $cert = Get-ChildItem Cert:\CurrentUser\My |
+        Where-Object { $_.EnhancedKeyUsageList -match 'Encrypting File System' } |
+        Select-Object -First 1
+    if ($cert) {
+        return @{ Thumbprint = $cert.Thumbprint; Subject = $cert.Subject; NotAfter = $cert.NotAfter }
+    }
+    return $null
+}
+
 function Invoke-ApplyFolderProtection {
-    param([string]$FolderPath, [string]$FolderTag, [string]$FolderId, [string]$LogFile)
+    param([string]$FolderPath, [string]$FolderTag, [string]$FolderId, [string]$LogFile, [hashtable]$Config = $null)
 
     $aclBackup = "$env:TEMP\folder_perms_${FolderId}.acl"
 
@@ -757,10 +779,29 @@ function Invoke-ApplyFolderProtection {
         }
     } catch { $icaclsOk = $false }
 
+    $efsOk = $true
+    if ($attribOk -and $icaclsOk -and $Config -and $Config.features.efs_enabled) {
+        try {
+            $folderItem = Get-Item $FolderPath -Force
+            $isEncrypted = $folderItem.Attributes -band [System.IO.FileAttributes]::Encrypted
+            $isCompressed = $folderItem.Attributes -band [System.IO.FileAttributes]::Compressed
+            if (-not $isEncrypted) {
+                if ($isCompressed) { & compact /u $FolderPath 2>$null }
+                $folderItem.Encrypt()
+                Write-Host "    EFS: Encriptacion activada" -ForegroundColor Green
+                Write-ActivityLog -Message "EFS activado en carpeta: $FolderTag" -LogFile $LogFile
+            }
+        } catch {
+            $efsOk = $false
+            Write-Host "    EFS: No se pudo activar ($($_.Exception.Message))" -ForegroundColor Yellow
+        }
+    }
+
     if ($attribOk -and $icaclsOk) {
         Write-Host "`n    [OK] Carpeta bloqueada." -ForegroundColor Green
         Write-Host "    Atributos: Oculto, Sistema, Solo lectura" -ForegroundColor Gray
         Write-Host "    Permisos: Acceso restringido" -ForegroundColor Gray
+        if ($efsOk -and $Config -and $Config.features.efs_enabled) { Write-Host "    EFS: Encriptacion de carpeta activa" -ForegroundColor Green }
         if (Test-Path $aclBackup) { Write-Host "    Respaldo: Permisos guardados" -ForegroundColor Gray }
         Write-ActivityLog -Message "Carpeta bloqueada: $FolderTag" -LogFile $LogFile
     } else {
@@ -779,6 +820,16 @@ function Invoke-RemoveFolderProtection {
     if (-not $currentUser) { $currentUser = $env:USERNAME }
 
     try {
+        try {
+            $folderItem = Get-Item $FolderPath -Force
+            if ($folderItem.Attributes -band [System.IO.FileAttributes]::Encrypted) {
+                $folderItem.Decrypt()
+                Write-Host "    EFS: Encriptacion desactivada" -ForegroundColor Green
+            }
+        } catch {
+            Write-Host "    EFS: No se pudo desactivar ($($_.Exception.Message))" -ForegroundColor Yellow
+        }
+
         $restoreOk = $true
         if (Test-Path $aclBackup) {
             & icacls $FolderPath /restore $aclBackup 2>$null
@@ -811,7 +862,7 @@ function Invoke-RemoveFolderProtection {
 }
 
 function Update-FolderState {
-    param([string]$FolderId, [string]$State, [string]$Tag)
+    param([string]$FolderId, [string]$State, [string]$Tag, [string]$EfsCertHash)
 
     $registry = Load-FolderRegistry
     for ($i = 0; $i -lt $registry.folders.Count; $i++) {
@@ -821,6 +872,11 @@ function Update-FolderState {
                 $registry.folders[$i].locked_at = (Get-Date -Format "yyyy-MM-ddTHH:mm:ss")
             } else {
                 $registry.folders[$i].locked_at = $null
+            }
+            if ($EfsCertHash) {
+                $registry.folders[$i].efs_cert_hash = $EfsCertHash
+            } else {
+                $registry.folders[$i].efs_cert_hash = $null
             }
             break
         }
@@ -852,8 +908,14 @@ function Lock-ProtectedFolder {
         New-Item -ItemType Directory -Path $folderPath -Force | Out-Null
     }
 
-    Invoke-ApplyFolderProtection -FolderPath $folderPath -FolderTag $folderTag -FolderId $folderId -LogFile $Config.paths.log_file
-    Update-FolderState -FolderId $folderId -State 'locked' -Tag $folderTag
+    Invoke-ApplyFolderProtection -FolderPath $folderPath -FolderTag $folderTag -FolderId $folderId -LogFile $Config.paths.log_file -Config $Config
+
+    $efsHash = $null
+    if ($Config.features.efs_enabled) {
+        $certInfo = Get-EFSCertInfo
+        if ($certInfo) { $efsHash = $certInfo.Thumbprint }
+    }
+    Update-FolderState -FolderId $folderId -State 'locked' -Tag $folderTag -EfsCertHash $efsHash
 
     Pause
 }
@@ -928,6 +990,12 @@ function Show-FolderStatus {
 
     $attribStr = ($item.Attributes).ToString()
     Write-Host "    Atributos: $attribStr" -ForegroundColor Gray
+
+    $efsActive = $item.Attributes -band [System.IO.FileAttributes]::Encrypted
+    Write-Host "    EFS: $(if ($efsActive) { 'Activa' } else { 'Inactiva' })" -ForegroundColor $(if ($efsActive) { 'Green' } else { 'Gray' })
+    if ($folder.efs_cert_hash) {
+        Write-Host "    Cert EFS: $($folder.efs_cert_hash)" -ForegroundColor Gray
+    }
 
     try {
         $permInfo = & icacls $folderPath 2>$null | Where-Object { $_ -notmatch 'Successfully' }

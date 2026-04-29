@@ -142,3 +142,35 @@ Describe 'Test-RecoveryKey' {
         }
     }
 }
+
+Describe 'Test-EFSCapability' {
+    It 'returns a boolean value' {
+        $tempDir = [System.IO.Path]::GetTempPath()
+        $result = Test-EFSCapability -FolderPath $tempDir
+        $result -is [bool] | Should -Be $true
+    }
+}
+
+Describe 'Get-EFSCertInfo' {
+    It 'returns a hashtable or null' {
+        $info = Get-EFSCertInfo
+        if ($info) {
+            $info.Keys -contains 'Thumbprint' | Should -Be $true
+            $info.Keys -contains 'Subject' | Should -Be $true
+            $info.Keys -contains 'NotAfter' | Should -Be $true
+        } else {
+            $info | Should -Be $null
+        }
+    }
+}
+
+Describe 'EFS integration in folder protection functions' {
+    It 'EFS functions exist and are callable' {
+        { Test-EFSCapability -FolderPath $env:TEMP } | Should -Not -Throw
+        { Get-EFSCertInfo } | Should -Not -Throw
+    }
+
+    It 'Update-FolderState can be called without EfsCertHash' {
+        { Update-FolderState -FolderId 'nonexistent' -State 'locked' -Tag 'Test' } | Should -Not -Throw
+    }
+}

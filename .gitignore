@@ -25,6 +25,7 @@ zeus-*.zip
 # Archivos temporales
 folder_perms_*.acl
 temp_*
+%APPDATA%/
 
 # Documentación interna (no forma parte del proyecto distribuible)
 improve.md
