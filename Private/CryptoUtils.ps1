@@ -324,6 +324,11 @@ function Decrypt-FileAuth {
 #endregion
 
 #region Remove-SecureFile
+function Show-ProgressBar {
+    param([int]$Current, [int]$Total, [string]$Message = "Processing")
+    Write-Progress -Activity $Message -Status "$Current / $Total" -PercentComplete $(if ($Total -gt 0) { [math]::Round(($Current / $Total) * 100) } else { 0 })
+}
+
 function Remove-SecureFile {
     <#
     .SYNOPSIS

@@ -145,8 +145,9 @@ Describe 'Invoke-ApplyFolderProtection (attrib)' {
 
     AfterEach {
         if (Test-Path $script:testDir) {
-            $item = Get-Item $script:testDir -Force
-            $item.Attributes = 'Normal'
+            & attrib -h -s -r $script:testDir 2>$null
+            $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
+            if ($item) { $item.Attributes = 'Normal' }
             Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
         }
     }
@@ -160,7 +161,7 @@ Describe 'Invoke-ApplyFolderProtection (attrib)' {
     }
 
     It 'uses .NET fallback when attrib.exe fails' {
-        Mock attrib { return $null }
+        Mock attrib { cmd /c exit 1 }
         Invoke-ApplyFolderProtection -FolderPath $script:testDir -FolderTag 'Test' -FolderId $script:testId -LogFile "$env:TEMP\zeus_test.log"
         $item = Get-Item $script:testDir -Force
         ($item.Attributes -band [System.IO.FileAttributes]::Hidden) -eq [System.IO.FileAttributes]::Hidden | Should -Be $true
@@ -210,6 +211,7 @@ Describe 'Invoke-RemoveFolderProtection (attrib)' {
     }
 
     AfterEach {
+        & attrib -h -s -r $script:testDir 2>$null
         $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
         if ($item) { $item.Attributes = 'Normal' }
         Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
@@ -256,6 +258,7 @@ Describe 'Invoke-ApplyFolderProtection (icacls)' -Skip:(!$script:isAdmin) {
     }
 
     AfterEach {
+        & attrib -h -s -r $script:testDir 2>$null
         $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
         if ($item) { $item.Attributes = 'Normal' }
         Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
@@ -290,6 +293,7 @@ Describe 'Invoke-RemoveFolderProtection (icacls)' -Skip:(!$script:isAdmin) {
     }
 
     AfterEach {
+        & attrib -h -s -r $script:testDir 2>$null
         $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
         if ($item) { $item.Attributes = 'Normal' }
         Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
@@ -339,6 +343,7 @@ Describe 'Write-ActivityLog calls in folder protection' {
     }
 
     AfterEach {
+        & attrib -h -s -r $script:testDir 2>$null
         $item = Get-Item $script:testDir -Force -ErrorAction SilentlyContinue
         if ($item) { $item.Attributes = 'Normal' }
         Remove-Item $script:testDir -Force -Recurse -ErrorAction SilentlyContinue
