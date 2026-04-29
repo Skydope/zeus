@@ -64,6 +64,31 @@ cd zeus
 
 También podés descargar el ZIP de la última versión desde [GitHub Releases](https://github.com/Skydope/zeus/releases), extraerlo y ejecutar `zeus_launcher.bat`.
 
+### Instalación mediante install.ps1
+
+```powershell
+# Instalación para el usuario actual (no requiere admin)
+.\install.ps1
+
+# Instalación para todos los usuarios (requiere admin)
+.\install.ps1 -MachineWide
+```
+
+El instalador copia los archivos, agrega el directorio al PATH, registra el módulo PowerShell y crea un acceso directo en el escritorio. Después de instalado podés ejecutar `zeus` desde cualquier terminal.
+
+```powershell
+# Uso post-instalación
+zeus                                  # Via shim zeus.cmd
+Import-Module Zeus; Start-Zeus        # Via módulo PowerShell
+```
+
+Para desinstalar:
+```powershell
+.\install.ps1 -Uninstall
+```
+
+**Nota:** La desinstalación remueve PATH, shim y módulo, pero preserva tus datos en `%APPDATA%\Zeus\`.
+
 ### Primera ejecución
 
 Al ejecutar Zeus por primera vez:
@@ -86,6 +111,7 @@ zeus/                        ← Repositorio / directorio de instalación
 ├── zeus_config.json        ← Configuración centralizada
 ├── folders_registry.json   ← Registro de carpetas protegidas
 ├── verify_integrity.ps1    ← Verificación de integridad SHA-256
+├── install.ps1             ← Instalador (per-user / -MachineWide)
 ├── bip39_wordlist.txt      ← Wordlist BIP-39 (2048 palabras)
 ├── Private/
 │   ├── CryptoUtils.ps1     ← Primitivas criptográficas
@@ -94,7 +120,8 @@ zeus/                        ← Repositorio / directorio de instalación
 │   └── Start-Zeus.ps1      ← Entry point del módulo
 └── Tests/
     ├── CryptoUtils.Tests.ps1
-    └── Auth.Tests.ps1
+    ├── Auth.Tests.ps1
+    └── FolderProtection.Tests.ps1
 
 %APPDATA%\Zeus\              ← Creado en primera ejecución
 ├── auth.hash               ← Hash PBKDF2 de la contraseña maestra
@@ -211,12 +238,13 @@ Zeus puede eliminar archivos sobrescribiéndolos con datos aleatorios antes de b
 
 ## 5. Protección de Carpetas
 
-Zeus protege carpetas combinando dos mecanismos:
+Zeus protege carpetas combinando tres mecanismos:
 
 - **Atributos del sistema**: oculta la carpeta (`+h +s +r`)
 - **Permisos NTFS (ICACLS)**: deniega acceso a usuarios no autorizados
+- **EFS (Encrypting File System)**: encriptación a nivel de filesystem NTFS (opcional)
 
-**Requerimiento:** Administrador para `ICACLS /deny`.
+**Requerimiento:** Administrador para `ICACLS /deny` y EFS.
 
 ### Opción 3 — Bloquear carpeta
 
@@ -240,6 +268,8 @@ Muestra información detallada de una carpeta registrada:
 - Ruta completa
 - Estado (bloqueada/desbloqueada)
 - Atributos actuales
+- Estado EFS (activa / inactiva)
+- Certificado EFS (thumbprint)
 - Permisos NTFS
 - Existencia del respaldo de ACL
 
@@ -257,6 +287,38 @@ Cada carpeta en el registro tiene:
 - `path` (soporta variables de entorno como `%APPDATA%`)
 - `state` (locked / unlocked)
 - `permissions_backup` (ruta al respaldo de ACL)
+- `efs_cert_hash` (thumbprint del certificado EFS, si aplica)
+
+### Encriptación EFS (NTFS) — Opcional
+
+EFS es una función de Windows que encripta carpetas a nivel de filesystem NTFS. Incluso si alguien accede al disco físicamente, los datos son ilegibles sin el certificado EFS del usuario.
+
+**Activación:** En `zeus_config.json`, cambiar `features.efs_enabled` a `true`:
+
+```json
+"features": { "efs_enabled": true }
+```
+
+Al bloquear una carpeta con EFS activo:
+
+1. Zeus aplica `attrib +h +s +r` (oculta la carpeta)
+2. Zeus aplica `icacls /deny` (restringe permisos)
+3. Zeus ejecuta `Encrypt()` sobre la carpeta — se marca como encriptada NTFS
+4. Todos los archivos nuevos dentro de la carpeta se encriptan automáticamente
+
+Al desbloquear, Zeus ejecuta `Decrypt()` para revertir la encriptación antes de restaurar permisos y atributos.
+
+**Visualización:** La opción **5. Estado de carpeta** muestra si EFS está activo y el thumbprint del certificado utilizado.
+
+**⚠️ Importante — Respaldo del certificado EFS:**
+El certificado EFS está atado a tu usuario de Windows. Si perdés acceso a tu cuenta o reinstalás Windows sin respaldarlo, **los datos encriptados no se pueden recuperar**. La frase de recuperación BIP-39 de Zeus **no cubre** la encriptación EFS.
+
+Para respaldar tu certificado EFS:
+```powershell
+certlm.msc              # Abrir administrador de certificados
+→ Personal → Certificados → Buscar "Encrypting File System"
+→ Botón derecho → Exportar → Sí, exportar la clave privada
+```
 
 ---
 
@@ -409,6 +471,9 @@ Archivo central de configuración en la raíz del proyecto:
     "name": "Global",
     "tag": "Info"
   },
+  "features": {
+    "efs_enabled": false
+  },
   "recovery": {
     "enabled": true,
     "word_count": 24,
@@ -425,6 +490,7 @@ Archivo central de configuración en la raíz del proyecto:
 | `security.log_max_size_bytes` | Tamaño máximo del log | 1048576 (1 MB) |
 | `security.log_retention_days` | Días de retención | 90 |
 | `security.authorized_user` | Usuario permitido (vacío = todos) | "" |
+| `features.efs_enabled` | Habilitar encriptación EFS en carpetas protegidas | false |
 | `recovery.enabled` | Habilitar recuperación BIP-39 | true |
 
 ### folders_registry.json
@@ -552,6 +618,18 @@ Zeus usa algoritmos estándar de la industria:
 - SHA-256 para integridad (FIPS 180-4)
 
 El diseño sigue el principio de **defense in depth**: múltiples capas de seguridad que se refuerzan mutuamente.
+
+### ¿Qué pasa si pierdo el certificado EFS?
+
+Si habilitaste EFS (`features.efs_enabled: true`) y perdés el certificado EFS de Windows (por reinstalación del SO o cambio de usuario), las carpetas que encriptaste con EFS **no se pueden recuperar**. Ni Zeus ni la frase BIP-39 pueden desencriptarlas.
+
+**Solución:** Antes de activar EFS, exportá el certificado:
+1. Ejecutá `certlm.msc`
+2. Personal → Certificados → Buscar "Encrypting File System"
+3. Botón derecho → Exportar → Incluir clave privada
+4. Guardalo en un lugar seguro (USB offline, gestor de contraseñas)
+
+Sin el certificado respaldado, no uses EFS para datos críticos.
 
 ### ¿Zeus recolecta telemetría?
 
