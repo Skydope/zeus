@@ -22,6 +22,7 @@ jobs:
             "bip39_wordlist.txt",
             "Private\CryptoUtils.ps1", "Private\Include.ps1",
             "Public\Start-Zeus.ps1",
+            "install.ps1",
             "LICENSE", "README.md", "CHANGELOG.md",
             ".gitignore"
           )
