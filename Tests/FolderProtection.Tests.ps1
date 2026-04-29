@@ -1,5 +1,6 @@
 BeforeAll {
     $scriptRoot = Split-Path -Parent $PSScriptRoot
+    . "$scriptRoot\Private\CryptoUtils.ps1"
     . "$scriptRoot\Private\Include.ps1"
 
     Mock Write-Host { }
@@ -352,5 +353,238 @@ Describe 'Write-ActivityLog calls in folder protection' {
         $item = Get-Item $script:testDir -Force
         $item.Attributes = 'Hidden, System, ReadOnly'
         { Invoke-RemoveFolderProtection -FolderPath $script:testDir -FolderId $script:testId -LogFile "$env:TEMP\zeus_test.log" } | Should -Not -Throw
+    }
+}
+
+# ═══════════════════════════════════════════════════════════════════════
+# Phase 2 — Mocked interactive functions
+# ═══════════════════════════════════════════════════════════════════════
+
+# ─── Select-FolderFromRegistry (mocked) ──────────────────────────────
+
+Describe 'Select-FolderFromRegistry' {
+    BeforeAll {
+        $script:sfrRegPath = Join-Path $env:TEMP "zeus_test_sfr_$(Get-Random).json"
+    }
+    AfterAll {
+        Remove-Item $script:sfrRegPath -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'returns $null when registry has no folders' {
+        Mock Get-FolderRegistryPath { return $script:sfrRegPath }
+        Remove-Item $script:sfrRegPath -Force -ErrorAction SilentlyContinue
+        @{ version = 1; folders = @() } | ConvertTo-Json -Depth 5 | Set-Content $script:sfrRegPath
+        $result = Select-FolderFromRegistry -Action 'test'
+        $result | Should -Be $null
+    }
+
+    It 'returns folder object on valid selection' {
+        Mock Get-FolderRegistryPath { return $script:sfrRegPath }
+        $data = @{ version = 1; folders = @(
+            @{ id = 'sel1'; name = 'Selected'; state = 'unlocked'; tag = 'Test' }
+        )}
+        $data | ConvertTo-Json -Depth 5 | Set-Content $script:sfrRegPath
+        Mock Read-Host { return '1' } -ParameterFilter { $Prompt -like '*Seleccione*' }
+        $result = Select-FolderFromRegistry -Action 'test'
+        $result.id | Should -Be 'sel1'
+        $result.name | Should -Be 'Selected'
+    }
+
+    It 'loops on invalid input until valid selection' {
+        Mock Get-FolderRegistryPath { return $script:sfrRegPath }
+        $data = @{ version = 1; folders = @(
+            @{ id = 'a'; name = 'Alpha'; state = 'unlocked' }
+            @{ id = 'b'; name = 'Beta'; state = 'unlocked' }
+        )}
+        $data | ConvertTo-Json -Depth 5 | Set-Content $script:sfrRegPath
+        $script:rhIdx = 0
+        $script:rhInputs = @('abc', '-1', '0', '2')
+        Mock Read-Host { $resp = $script:rhInputs[$script:rhIdx]; $script:rhIdx++; return $resp } -ParameterFilter { $Prompt -like '*Seleccione*' }
+        $result = Select-FolderFromRegistry -Action 'test'
+        $result.id | Should -Be 'b'
+    }
+}
+
+# ─── Lock-ProtectedFolder (mocked) ──────────────────────────────────
+
+Describe 'Lock-ProtectedFolder (mocked)' {
+    BeforeAll {
+        Mock Clear-Host { }
+        $script:lockDir = Join-Path $env:TEMP "zeus_test_lock_mock_$(Get-Random)"
+        $script:lockFolder = @{ id = 'lock1'; name = 'LockTest'; tag = 'Info'; path = $script:lockDir; state = 'unlocked'; efs_cert_hash = $null; locked_at = $null }
+        $script:lockConfig = @{
+            paths = @{ log_file = "$env:TEMP\zeus_test_lock.log" }
+            features = @{ efs_enabled = $false }
+        }
+        Mock Pause { }
+        Mock Select-FolderFromRegistry { return $script:lockFolder }
+    }
+
+    AfterAll {
+        Remove-Item $script:lockDir -Force -Recurse -ErrorAction SilentlyContinue
+        Remove-Item "$env:TEMP\zeus_test_lock.log" -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'calls Invoke-ApplyFolderProtection with correct params' {
+        Mock Invoke-ApplyFolderProtection { }
+        Mock Update-FolderState { }
+        Lock-ProtectedFolder -Config $script:lockConfig
+        Should -Invoke Invoke-ApplyFolderProtection -Exactly 1 -ParameterFilter { $FolderTag -eq 'Info' -and $FolderId -eq 'lock1' }
+        Should -Invoke Update-FolderState -Exactly 1 -ParameterFilter { $State -eq 'locked' -and $FolderId -eq 'lock1' }
+    }
+
+    It 'creates directory if folder path does not exist' {
+        Mock Invoke-ApplyFolderProtection { }
+        Mock Update-FolderState { }
+        Remove-Item $script:lockDir -Force -Recurse -ErrorAction SilentlyContinue
+        Lock-ProtectedFolder -Config $script:lockConfig
+        Test-Path $script:lockDir | Should -Be $true
+    }
+
+    It 'skips protection when folder is already locked' {
+        Mock Invoke-ApplyFolderProtection { }
+        Mock Update-FolderState { }
+        $script:lockFolder.state = 'locked'
+        Lock-ProtectedFolder -Config $script:lockConfig
+        Should -Invoke Invoke-ApplyFolderProtection -Exactly 0
+        Should -Invoke Update-FolderState -Exactly 0
+        $script:lockFolder.state = 'unlocked'
+    }
+
+    It 'returns early when Select-FolderFromRegistry returns $null' {
+        Mock Select-FolderFromRegistry { return $null }
+        Mock Invoke-ApplyFolderProtection { }
+        Mock Update-FolderState { }
+        Lock-ProtectedFolder -Config $script:lockConfig
+        Should -Invoke Invoke-ApplyFolderProtection -Exactly 0
+        Should -Invoke Update-FolderState -Exactly 0
+    }
+
+    It 'passes EFS cert hash when efs_enabled is true' {
+        Mock Invoke-ApplyFolderProtection { }
+        Mock Update-FolderState { }
+        $efsConfig = @{
+            paths = @{ log_file = "$env:TEMP\zeus_test_efs.log" }
+            features = @{ efs_enabled = $true }
+        }
+        Mock Get-EFSCertInfo { return @{ Thumbprint = 'THUMB123'; Subject = 'CN=Test'; NotAfter = (Get-Date).AddYears(1) } }
+        Lock-ProtectedFolder -Config $efsConfig
+        Should -Invoke Update-FolderState -Exactly 1 -ParameterFilter { $EfsCertHash -eq 'THUMB123' }
+    }
+}
+
+# ─── Unlock-ProtectedFolder (mocked) ────────────────────────────────
+
+Describe 'Unlock-ProtectedFolder (mocked)' {
+    BeforeAll {
+        Mock Clear-Host { }
+        $script:unlockDir = Join-Path $env:TEMP "zeus_test_unlock_mock_$(Get-Random)"
+        New-Item -ItemType Directory -Path $script:unlockDir -Force | Out-Null
+        $item = Get-Item $script:unlockDir -Force
+        $item.Attributes = 'Hidden, System, ReadOnly'
+        $script:unlockFolder = @{ id = 'ul1'; name = 'UnlockTest'; tag = 'Info'; path = $script:unlockDir; state = 'locked'; efs_cert_hash = 'ABC' }
+        $script:unlockConfig = @{
+            paths = @{ log_file = "$env:TEMP\zeus_test_unlock.log"; hash_file = "$env:TEMP\zeus_test_hash_unlock.txt" }
+            features = @{ efs_enabled = $false }
+        }
+        Mock Pause { }
+        Mock Select-FolderFromRegistry { return $script:unlockFolder }
+        Mock Invoke-RemoveFolderProtection { }
+        Mock Update-FolderState { }
+        Mock Write-ActivityLog { }
+    }
+
+    AfterAll {
+        $item = Get-Item $script:unlockDir -Force -ErrorAction SilentlyContinue
+        if ($item) { $item.Attributes = 'Normal' }
+        Remove-Item $script:unlockDir -Force -Recurse -ErrorAction SilentlyContinue
+        Remove-Item "$env:TEMP\zeus_test_unlock.log" -Force -ErrorAction SilentlyContinue
+        Remove-Item "$env:TEMP\zeus_test_hash_unlock.txt" -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'calls Invoke-RemoveFolderProtection and Update-FolderState(unlocked)' {
+        Mock Get-SecureString { return (ConvertTo-SecureStringFromPlain 'correct') }
+        Mock Test-LoginAttempt { return $true }
+        Unlock-ProtectedFolder -Config $script:unlockConfig
+        Should -Invoke Invoke-RemoveFolderProtection -Exactly 1 -ParameterFilter { $FolderId -eq 'ul1' }
+        Should -Invoke Update-FolderState -Exactly 1 -ParameterFilter { $State -eq 'unlocked' }
+    }
+
+    It 'skips Remove and logs failed attempt on wrong password' {
+        Mock Get-SecureString { return (ConvertTo-SecureStringFromPlain 'wrong') }
+        Mock Test-LoginAttempt { return $false }
+        Unlock-ProtectedFolder -Config $script:unlockConfig
+        Should -Invoke Invoke-RemoveFolderProtection -Exactly 0
+        Should -Invoke Write-ActivityLog -Exactly 1 -ParameterFilter { $Message -like '*fallido*' }
+    }
+
+    It 'returns early when folder is already unlocked' {
+        Mock Get-SecureString { return (ConvertTo-SecureStringFromPlain 'correct') }
+        Mock Test-LoginAttempt { return $true }
+        $script:unlockFolder.state = 'unlocked'
+        Unlock-ProtectedFolder -Config $script:unlockConfig
+        Should -Invoke Invoke-RemoveFolderProtection -Exactly 0
+        Should -Invoke Update-FolderState -Exactly 0
+        $script:unlockFolder.state = 'locked'
+    }
+
+    It 'returns early when folder does not exist on disk' {
+        Mock Get-SecureString { return (ConvertTo-SecureStringFromPlain 'correct') }
+        Mock Test-LoginAttempt { return $true }
+        Remove-Item $script:unlockDir -Force -Recurse -ErrorAction SilentlyContinue
+        Unlock-ProtectedFolder -Config $script:unlockConfig
+        Should -Invoke Invoke-RemoveFolderProtection -Exactly 0
+        Should -Invoke Update-FolderState -Exactly 0
+        New-Item -ItemType Directory -Path $script:unlockDir -Force | Out-Null
+    }
+
+    It 'returns early when password prompt is cancelled' {
+        Mock Get-SecureString { return $null }
+        Unlock-ProtectedFolder -Config $script:unlockConfig
+        Should -Invoke Invoke-RemoveFolderProtection -Exactly 0
+        Should -Invoke Update-FolderState -Exactly 0
+    }
+}
+
+# ─── Show-FolderStatus (mocked) ─────────────────────────────────────
+
+Describe 'Show-FolderStatus (mocked)' {
+    BeforeAll {
+        Mock Clear-Host { }
+        $script:statusDir = Join-Path $env:TEMP "zeus_test_status_$(Get-Random)"
+        New-Item -ItemType Directory -Path $script:statusDir -Force | Out-Null
+        $script:statusFolder = @{ id = 'st1'; name = 'StatusTest'; tag = 'Info'; path = $script:statusDir; state = 'locked'; efs_cert_hash = 'CERTABC123' }
+        $script:statusConfig = @{ paths = @{ log_file = "$env:TEMP\zeus_test_status.log" } }
+        Mock Pause { }
+        Mock Select-FolderFromRegistry { return $script:statusFolder }
+        $item = Get-Item $script:statusDir -Force
+        $item.Attributes = 'Hidden, System, ReadOnly'
+    }
+
+    AfterAll {
+        $item = Get-Item $script:statusDir -Force -ErrorAction SilentlyContinue
+        if ($item) { $item.Attributes = 'Normal' }
+        Remove-Item $script:statusDir -Force -Recurse -ErrorAction SilentlyContinue
+        Remove-Item "$env:TEMP\zeus_test_status.log" -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'displays correct status for a folder' {
+        Mock Write-Host { }
+        Show-FolderStatus -Config $script:statusConfig
+        Should -Invoke Write-Host -Exactly 1 -ParameterFilter { $Message -like '*StatusTest*' }
+    }
+
+    It 'warns when folder does not exist on disk' {
+        Mock Write-Host { }
+        Remove-Item $script:statusDir -Force -Recurse -ErrorAction SilentlyContinue
+        Show-FolderStatus -Config $script:statusConfig
+        Should -Invoke Write-Host -Exactly 1 -ParameterFilter { $Message -like '*no existe*' }
+        New-Item -ItemType Directory -Path $script:statusDir -Force | Out-Null
+    }
+
+    It 'displays EFS cert hash when present in registry' {
+        Mock Write-Host { }
+        Show-FolderStatus -Config $script:statusConfig
+        Should -Invoke Write-Host -Exactly 1 -ParameterFilter { $Message -like '*CERTABC123*' }
     }
 }

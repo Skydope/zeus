@@ -21,8 +21,8 @@
 - Flag `features.efs_enabled` en `zeus_config.json` (default `false`)
 
 ### Tests
-- 59/59 tests Pester 5 pasando (19 CryptoUtils + 15 Auth + 25 FolderProtection)
-- Nuevo `Tests\FolderProtection.Tests.ps1`: registry (Load/Save/Update-FolderState), attrib layer (Invoke-Apply/Remove), ACL backup, EFS edge cases, icacls (condicional, skip si no admin)
+- 75/75 tests Pester 5 pasando (19 CryptoUtils + 15 Auth + 41 FolderProtection)
+- Nuevo `Tests\FolderProtection.Tests.ps1` Fase 2: Select-FolderFromRegistry (3), Lock-ProtectedFolder mocked (5), Unlock-ProtectedFolder mocked (5), Show-FolderStatus mocked (3)
 
 ## [5.0.1] - 2026-04-28
 
