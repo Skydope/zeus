@@ -43,7 +43,7 @@ Menú principal:
 
 - **Encriptación autenticada**: AES-256-CBC + HMAC-SHA256 con PBKDF2
 - **Hash de contraseñas**: PBKDF2-SHA256 con salt de 32 bytes y 100k iteraciones
-- **Protección de carpetas**: ATTRIB + ICACLS con respaldo de permisos
+- **Protección de carpetas**: ATTRIB + ICACLS con respaldo de permisos y verificación `$LASTEXITCODE`
 - **Lockout progresivo**: Backoff exponencial con bloqueo permanente
 - **Logs con hash chain**: Cadena de hash SHA-256 para detección de manipulación
 - **Recuperación**: Clave BIP-39 de 24 palabras
@@ -55,7 +55,8 @@ Menú principal:
 ```
 zeus_launcher.bat     → Launcher mínimo (solo orquesta)
 zeus_core.ps1        → UI, auth, lógica de negocio
-CryptoUtils.ps1      → Primitivas criptográficas
+Private\Include.ps1  → Funciones de UI, menús, folder mgmt
+Private\CryptoUtils.ps1 → Primitivas criptográficas
 zeus_config.json     → Configuración centralizada
 verify_integrity.ps1 → Verificación SHA-256 de integridad
 ```

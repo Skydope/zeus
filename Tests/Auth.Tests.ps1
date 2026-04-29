@@ -8,7 +8,7 @@ Describe 'Test-LoginAttempt' {
     It 'validates correct password via class wrapper' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
-            $securePass = ConvertTo-SecureString 'AuthTestPass' -AsPlainText -Force
+            $securePass = ConvertTo-SecureStringFromPlain 'AuthTestPass'
             Save-PasswordHash -Password $securePass -HashFile $tempFile
             $valid = Test-LoginAttempt -Password $securePass -HashFile $tempFile
             $valid | Should -Be $true
@@ -20,9 +20,9 @@ Describe 'Test-LoginAttempt' {
     It 'rejects incorrect password' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
-            $correct = ConvertTo-SecureString 'CorrectPass' -AsPlainText -Force
+            $correct = ConvertTo-SecureStringFromPlain 'CorrectPass'
             Save-PasswordHash -Password $correct -HashFile $tempFile
-            $wrong = ConvertTo-SecureString 'WrongPass' -AsPlainText -Force
+            $wrong = ConvertTo-SecureStringFromPlain 'WrongPass'
             $valid = Test-LoginAttempt -Password $wrong -HashFile $tempFile
             $valid | Should -Be $false
         } finally {

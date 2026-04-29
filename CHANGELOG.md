@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.0.2] - 2026-04-29
+
+### Fixed
+- Banner Unicode: UTF-8 BOM en `.ps1` + `[Console]::OutputEncoding` para renderizado correcto de box-drawing chars y emoji
+- `icacls` silent failure: verifica `$LASTEXITCODE` en folder lock/unlock; `[OK]` solo si ambas operaciones (attrib + icacls) tienen éxito
+- `icacls` unlock: si `/restore` falla, no borra el backup y cae a reset manual en vez de dejar la carpeta en estado inconsistente
+- `ConvertTo-SecureStringFromPlain`: función pure .NET que elimina dependencia del módulo `Microsoft.PowerShell.Security`
+- Reemplazados class wrappers (`PasswordHasher`, `FileEncryptor`, etc.) por llamadas directas a funciones (`Save-PasswordHash`, `Encrypt-FileAuth`, ...)
+- Reemplazados shorthand types (`[Marshal]`, `[File]`, `[Aes]`, etc.) por fully qualified names en `CryptoUtils.ps1`
+
+### Security
+- `icacls`: ahora reporta `[!] Error al bloquear carpeta` en vez de `[OK]` cuando los permisos no se aplicaron realmente
+- Backup de ACLs ya no se elimina si `/restore` falla (evita pérdida irreversible de permisos)
+
+### Tests
+- 30/30 tests Pester 5 pasando (19 CryptoUtils + 11 Auth)
+
 ## [5.0.1] - 2026-04-28
 
 ### Fixed

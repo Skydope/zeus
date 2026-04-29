@@ -26,7 +26,7 @@ Describe 'Save-PasswordHash / Test-PasswordHash' {
     It 'saves and validates a correct password' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
-            $securePass = ConvertTo-SecureString 'TestPassword123!' -AsPlainText -Force
+            $securePass = ConvertTo-SecureStringFromPlain 'TestPassword123!'
             Save-PasswordHash -Password $securePass -HashFile $tempFile
 
             $content = Get-Content $tempFile -Raw
@@ -42,10 +42,10 @@ Describe 'Save-PasswordHash / Test-PasswordHash' {
     It 'rejects an incorrect password' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
-            $securePass = ConvertTo-SecureString 'CorrectPassword' -AsPlainText -Force
+            $securePass = ConvertTo-SecureStringFromPlain 'CorrectPassword'
             Save-PasswordHash -Password $securePass -HashFile $tempFile
 
-            $wrongPass = ConvertTo-SecureString 'WrongPassword' -AsPlainText -Force
+            $wrongPass = ConvertTo-SecureStringFromPlain 'WrongPassword'
             $valid = Test-PasswordHash -Password $wrongPass -HashFile $tempFile
             $valid | Should -Be $false
         } finally {
@@ -54,7 +54,7 @@ Describe 'Save-PasswordHash / Test-PasswordHash' {
     }
 
     It 'returns false for non-existent hash file' {
-        $securePass = ConvertTo-SecureString 'test' -AsPlainText -Force
+        $securePass = ConvertTo-SecureStringFromPlain 'test'
         $valid = Test-PasswordHash -Password $securePass -HashFile 'Z:\nonexistent\hash'
         $valid | Should -Be $false
     }
@@ -62,7 +62,7 @@ Describe 'Save-PasswordHash / Test-PasswordHash' {
     It 'uses custom iteration count' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
-            $securePass = ConvertTo-SecureString 'test' -AsPlainText -Force
+            $securePass = ConvertTo-SecureStringFromPlain 'test'
             Save-PasswordHash -Password $securePass -HashFile $tempFile -Iterations 5000
 
             $content = Get-Content $tempFile -Raw
@@ -83,7 +83,7 @@ Describe 'Encrypt-FileAuth / Decrypt-FileAuth' {
             $plainText = 'Hello Zeus Security! AES-256 test content.'
             Set-Content -Path $originalFile -Value $plainText -NoNewline
 
-            $securePass = ConvertTo-SecureString 'EncryptTestPass' -AsPlainText -Force
+            $securePass = ConvertTo-SecureStringFromPlain 'EncryptTestPass'
             Encrypt-FileAuth -InputFile $originalFile -OutputFile $encryptedFile -Password $securePass
 
             $encryptedBytes = [System.IO.File]::ReadAllBytes($encryptedFile)
@@ -108,10 +108,10 @@ Describe 'Encrypt-FileAuth / Decrypt-FileAuth' {
         $encryptedFile = [System.IO.Path]::GetTempFileName()
         try {
             Set-Content -Path $originalFile -Value 'data' -NoNewline
-            $correctPass = ConvertTo-SecureString 'CorrectPass' -AsPlainText -Force
+            $correctPass = ConvertTo-SecureStringFromPlain 'CorrectPass'
             Encrypt-FileAuth -InputFile $originalFile -OutputFile $encryptedFile -Password $correctPass
 
-            $wrongPass = ConvertTo-SecureString 'WrongPass' -AsPlainText -Force
+            $wrongPass = ConvertTo-SecureStringFromPlain 'WrongPass'
             { Decrypt-FileAuth -InputFile $encryptedFile -OutputFile ([System.IO.Path]::GetTempFileName()) -Password $wrongPass } |
                 Should -Throw '*HMAC verification failed*'
         } finally {
@@ -126,7 +126,7 @@ Describe 'Encrypt-FileAuth / Decrypt-FileAuth' {
         $encryptedFile = [System.IO.Path]::GetTempFileName()
         try {
             Set-Content -Path $originalFile -Value 'data' -NoNewline
-            $pass = ConvertTo-SecureString 'pass' -AsPlainText -Force
+            $pass = ConvertTo-SecureStringFromPlain 'pass'
             Encrypt-FileAuth -InputFile $originalFile -OutputFile $encryptedFile -Password $pass
 
             $bytes = [System.IO.File]::ReadAllBytes($encryptedFile)
@@ -150,7 +150,7 @@ Describe 'Encrypt-FileAuth / Decrypt-FileAuth' {
             $bytes[0] = 0x41; $bytes[1] = 0x42; $bytes[2] = 0x43  # "ABC" not "ZEUS5"
             [System.IO.File]::WriteAllBytes($fakeFile, $bytes)
 
-            $pass = ConvertTo-SecureString 'pass' -AsPlainText -Force
+            $pass = ConvertTo-SecureStringFromPlain 'pass'
             { Decrypt-FileAuth -InputFile $fakeFile -OutputFile ([System.IO.Path]::GetTempFileName()) -Password $pass } |
                 Should -Throw '*Invalid file format*'
         } finally {
@@ -162,7 +162,7 @@ Describe 'Encrypt-FileAuth / Decrypt-FileAuth' {
         $smallFile = [System.IO.Path]::GetTempFileName()
         try {
             Set-Content -Path $smallFile -Value 'ZEUS5' -NoNewline
-            $pass = ConvertTo-SecureString 'pass' -AsPlainText -Force
+            $pass = ConvertTo-SecureStringFromPlain 'pass'
             { Decrypt-FileAuth -InputFile $smallFile -OutputFile ([System.IO.Path]::GetTempFileName()) -Password $pass } |
                 Should -Throw '*File too small*'
         } finally {
@@ -213,7 +213,7 @@ Describe 'Class Wrappers' {
     It 'PasswordHasher::Save and PasswordValidator::Validate work' {
         $tempFile = [System.IO.Path]::GetTempFileName()
         try {
-            $securePass = ConvertTo-SecureString 'ClassTestPass' -AsPlainText -Force
+            $securePass = ConvertTo-SecureStringFromPlain 'ClassTestPass'
             Save-PasswordHash -Password $securePass -HashFile $tempFile | Should -Be $true
             Test-PasswordHash -Password $securePass -HashFile $tempFile | Should -Be $true
         } finally {
@@ -228,7 +228,7 @@ Describe 'Class Wrappers' {
         $dec = [System.IO.Path]::GetTempFileName()
         try {
             Set-Content -Path $src -Value 'class wrapper test' -NoNewline
-            $pass = ConvertTo-SecureString 'pass' -AsPlainText -Force
+            $pass = ConvertTo-SecureStringFromPlain 'pass'
             Encrypt-FileAuth -InputFile $src -OutputFile $enc -Password $pass | Should -Be $true
             Decrypt-FileAuth -InputFile $enc -OutputFile $dec -Password $pass | Should -Be $true
             (Get-Content $dec -Raw) | Should -Be 'class wrapper test'

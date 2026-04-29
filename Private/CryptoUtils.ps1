@@ -2,10 +2,12 @@
 # Funciones criptográficas puras para Zeus Security Utilities
 # Aucune logique de negocio - solo operaciones criptográficas
 
-using namespace System.Security.Cryptography
-using namespace System.Text
-using namespace System.IO
-using namespace System.Runtime.InteropServices
+function ConvertTo-SecureStringFromPlain {
+    param([string]$PlainText)
+    $secure = [System.Security.SecureString]::new()
+    $PlainText.ToCharArray() | ForEach-Object { $secure.AppendChar($_) }
+    return $secure
+}
 
 #region Get-SecureRandomBytes
 function Get-SecureRandomBytes {
@@ -22,7 +24,7 @@ function Get-SecureRandomBytes {
     )
 
     $bytes = New-Object byte[] $Length
-    $rng = [RandomNumberGenerator]::Create()
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     $rng.GetBytes($bytes)
     return $bytes
 }
@@ -42,7 +44,7 @@ function Save-PasswordHash {
     #>
     param(
         [Parameter(Mandatory)]
-        [SecureString]$Password,
+        [System.Security.SecureString]$Password,
 
         [Parameter(Mandatory)]
         [string]$HashFile,
@@ -50,20 +52,20 @@ function Save-PasswordHash {
         [int]$Iterations = 100000
     )
 
-    $plainText = [Marshal]::PtrToStringBSTR([Marshal]::SecureStringToBSTR($Password))
+    $plainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password))
     try {
         $saltBytes = Get-SecureRandomBytes -Length 32
 
-        $pbkdf2 = [Rfc2898DeriveBytes]::new(
+        $pbkdf2 = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
             $plainText,
             $saltBytes,
             $Iterations,
-            [HashAlgorithmName]::SHA256
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256
         )
         $hashBytes = $pbkdf2.GetBytes(32)
 
-        $saltB64 = [Convert]::ToBase64String($saltBytes)
-        $hashB64 = [Convert]::ToBase64String($hashBytes)
+        $saltB64 = [System.Convert]::ToBase64String($saltBytes)
+        $hashB64 = [System.Convert]::ToBase64String($hashBytes)
 
         $stored = "PBKDF2`$SHA256`$$Iterations`$$saltB64`$$hashB64"
 
@@ -72,11 +74,11 @@ function Save-PasswordHash {
             New-Item -ItemType Directory -Path $dir -Force | Out-Null
         }
 
-        [File]::WriteAllText($HashFile, $stored)
+        [System.IO.File]::WriteAllText($HashFile, $stored)
         return $true
     }
     finally {
-        $plainBytes = [Text.Encoding]::UTF8.GetBytes($plainText)
+        $plainBytes = [System.Text.Encoding]::UTF8.GetBytes($plainText)
         [Array]::Clear($plainBytes, 0, $plainBytes.Length)
     }
 }
@@ -94,7 +96,7 @@ function Test-PasswordHash {
     #>
     param(
         [Parameter(Mandatory)]
-        [SecureString]$Password,
+        [System.Security.SecureString]$Password,
 
         [Parameter(Mandatory)]
         [string]$HashFile
@@ -104,7 +106,7 @@ function Test-PasswordHash {
         return $false
     }
 
-    $stored = [File]::ReadAllText($HashFile).Trim()
+    $stored = [System.IO.File]::ReadAllText($HashFile).Trim()
     $parts = $stored.Split('$')
 
     if ($parts.Length -ne 5) {
@@ -112,16 +114,16 @@ function Test-PasswordHash {
     }
 
     $iterations = [int]$parts[2]
-    $saltBytes = [Convert]::FromBase64String($parts[3])
-    $storedHashBytes = [Convert]::FromBase64String($parts[4])
+    $saltBytes = [System.Convert]::FromBase64String($parts[3])
+    $storedHashBytes = [System.Convert]::FromBase64String($parts[4])
 
-    $plainText = [Marshal]::PtrToStringBSTR([Marshal]::SecureStringToBSTR($Password))
+    $plainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password))
     try {
-        $pbkdf2 = [Rfc2898DeriveBytes]::new(
+        $pbkdf2 = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
             $plainText,
             $saltBytes,
             $iterations,
-            [HashAlgorithmName]::SHA256
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256
         )
         $inputHashBytes = $pbkdf2.GetBytes(32)
 
@@ -134,7 +136,7 @@ function Test-PasswordHash {
     }
     finally {
         if ($null -ne $plainText) {
-            $plainBytes = [Text.Encoding]::UTF8.GetBytes($plainText)
+            $plainBytes = [System.Text.Encoding]::UTF8.GetBytes($plainText)
             [Array]::Clear($plainBytes, 0, $plainBytes.Length)
         }
     }
@@ -163,58 +165,58 @@ function Encrypt-FileAuth {
         [string]$OutputFile,
 
         [Parameter(Mandatory)]
-        [SecureString]$Password
+        [System.Security.SecureString]$Password
     )
 
     if (-not (Test-Path $InputFile)) {
         throw "Input file not found: $InputFile"
     }
 
-    $plainText = [Marshal]::PtrToStringBSTR([Marshal]::SecureStringToBSTR($Password))
+    $plainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password))
     try {
         $saltBytes = Get-SecureRandomBytes -Length 32
 
-        $pbkdf2Enc = [Rfc2898DeriveBytes]::new(
+        $pbkdf2Enc = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
             $plainText,
             $saltBytes,
             100000,
-            [HashAlgorithmName]::SHA256
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256
         )
         $encKey = $pbkdf2Enc.GetBytes(32)
 
-        $pbkdf2Mac = [Rfc2898DeriveBytes]::new(
+        $pbkdf2Mac = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
             $plainText + "_mac",
             $saltBytes,
             100000,
-            [HashAlgorithmName]::SHA256
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256
         )
         $macKey = $pbkdf2Mac.GetBytes(32)
 
         $ivBytes = Get-SecureRandomBytes -Length 16
 
-        $aes = [Aes]::Create()
+        $aes = [System.Security.Cryptography.Aes]::Create()
         $aes.Key = $encKey
         $aes.IV = $ivBytes
-        $aes.Mode = [CipherMode]::CBC
-        $aes.Padding = [PaddingMode]::PKCS7
+        $aes.Mode = [System.Security.Cryptography.CipherMode]::CBC
+        $aes.Padding = [System.Security.Cryptography.PaddingMode]::PKCS7
 
-        $plainBytes = [File]::ReadAllBytes($InputFile)
+        $plainBytes = [System.IO.File]::ReadAllBytes($InputFile)
         $encryptor = $aes.CreateEncryptor()
         $cipherText = $encryptor.TransformFinalBlock($plainBytes, 0, $plainBytes.Length)
 
-        $hmac = [HMACSHA256]::new($macKey)
+        $hmac = [System.Security.Cryptography.HMACSHA256]::new($macKey)
         $dataToMac = $saltBytes + $ivBytes + $cipherText
         $macBytes = $hmac.ComputeHash($dataToMac)
 
         $magicBytes = [System.Text.Encoding]::ASCII.GetBytes("ZEUS5")
         $output = $magicBytes + $saltBytes + $ivBytes + $macBytes + $cipherText
 
-        [File]::WriteAllBytes($OutputFile, $output)
+        [System.IO.File]::WriteAllBytes($OutputFile, $output)
         return $true
     }
     finally {
         if ($null -ne $plainText) {
-            $plainBytes = [Text.Encoding]::UTF8.GetBytes($plainText)
+            $plainBytes = [System.Text.Encoding]::UTF8.GetBytes($plainText)
             [Array]::Clear($plainBytes, 0, $plainBytes.Length)
         }
     }
@@ -241,21 +243,21 @@ function Decrypt-FileAuth {
         [string]$OutputFile,
 
         [Parameter(Mandatory)]
-        [SecureString]$Password
+        [System.Security.SecureString]$Password
     )
 
     if (-not (Test-Path $InputFile)) {
         throw "Input file not found: $InputFile"
     }
 
-    $fileBytes = [File]::ReadAllBytes($InputFile)
+    $fileBytes = [System.IO.File]::ReadAllBytes($InputFile)
 
     if ($fileBytes.Length -lt 86) {
         throw "File too small to be valid ZEUS5 format"
     }
 
     $magicBytes = $fileBytes[0..4]
-    $magicStr = [Text.Encoding]::ASCII.GetString($magicBytes)
+    $magicStr = [System.Text.Encoding]::ASCII.GetString($magicBytes)
     if ($magicStr -ne "ZEUS5") {
         throw "Invalid file format: expected ZEUS5, got $magicStr"
     }
@@ -265,25 +267,25 @@ function Decrypt-FileAuth {
     $storedMacBytes = $fileBytes[53..84]
     $cipherText = $fileBytes[85..($fileBytes.Length - 1)]
 
-    $plainText = [Marshal]::PtrToStringBSTR([Marshal]::SecureStringToBSTR($Password))
+    $plainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR([System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password))
     try {
-        $pbkdf2Enc = [Rfc2898DeriveBytes]::new(
+        $pbkdf2Enc = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
             $plainText,
             $saltBytes,
             100000,
-            [HashAlgorithmName]::SHA256
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256
         )
         $encKey = $pbkdf2Enc.GetBytes(32)
 
-        $pbkdf2Mac = [Rfc2898DeriveBytes]::new(
+        $pbkdf2Mac = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
             $plainText + "_mac",
             $saltBytes,
             100000,
-            [HashAlgorithmName]::SHA256
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256
         )
         $macKey = $pbkdf2Mac.GetBytes(32)
 
-        $hmac = [HMACSHA256]::new($macKey)
+        $hmac = [System.Security.Cryptography.HMACSHA256]::new($macKey)
         $dataToMac = $saltBytes + $ivBytes + $cipherText
         $computedMac = $hmac.ComputeHash($dataToMac)
 
@@ -300,21 +302,21 @@ function Decrypt-FileAuth {
             throw "HMAC verification failed - file corrupted or tampered"
         }
 
-        $aes = [Aes]::Create()
+        $aes = [System.Security.Cryptography.Aes]::Create()
         $aes.Key = $encKey
         $aes.IV = $ivBytes
-        $aes.Mode = [CipherMode]::CBC
-        $aes.Padding = [PaddingMode]::PKCS7
+        $aes.Mode = [System.Security.Cryptography.CipherMode]::CBC
+        $aes.Padding = [System.Security.Cryptography.PaddingMode]::PKCS7
 
         $decryptor = $aes.CreateDecryptor()
         $plainBytes = $decryptor.TransformFinalBlock($cipherText, 0, $cipherText.Length)
 
-        [File]::WriteAllBytes($OutputFile, $plainBytes)
+        [System.IO.File]::WriteAllBytes($OutputFile, $plainBytes)
         return $true
     }
     finally {
         if ($null -ne $plainText) {
-            $plainBytes = [Text.Encoding]::UTF8.GetBytes($plainText)
+            $plainBytes = [System.Text.Encoding]::UTF8.GetBytes($plainText)
             [Array]::Clear($plainBytes, 0, $plainBytes.Length)
         }
     }
@@ -344,15 +346,15 @@ function Remove-SecureFile {
 
     $fileSize = (Get-Item $FilePath).Length
 
-    $random = [RandomNumberGenerator]::Create()
+    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 
     for ($i = 0; $i -lt $Passes; $i++) {
         $overwriteBytes = New-Object byte[] $fileSize
         $random.GetBytes($overwriteBytes)
-        [File]::WriteAllBytes($FilePath, $overwriteBytes)
+        [System.IO.File]::WriteAllBytes($FilePath, $overwriteBytes)
     }
 
-    [File]::Delete($FilePath)
+    [System.IO.File]::Delete($FilePath)
     return $true
 }
 #endregion
@@ -372,46 +374,14 @@ function Get-FileHash256 {
         throw "File not found: $FilePath"
     }
 
-    $stream = [File]::OpenRead($FilePath)
+    $stream = [System.IO.File]::OpenRead($FilePath)
     try {
-        $sha256 = [SHA256]::Create()
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
         $hashBytes = $sha256.ComputeHash($stream)
         return [System.BitConverter]::ToString($hashBytes).Replace('-', '').ToLowerInvariant()
     }
     finally {
         $stream.Close()
-    }
-}
-#endregion
-
-#region Class Wrappers for zeus_core.ps1
-class PasswordHasher {
-    static [bool] Save([System.Security.SecureString]$Password, [string]$HashFile) {
-        return Save-PasswordHash -Password $Password -HashFile $HashFile
-    }
-}
-
-class PasswordValidator {
-    static [bool] Validate([System.Security.SecureString]$Password, [string]$HashFile) {
-        return Test-PasswordHash -Password $Password -HashFile $HashFile
-    }
-}
-
-class FileEncryptor {
-    static [bool] Encrypt([string]$InputFile, [string]$OutputFile, [System.Security.SecureString]$Password) {
-        return Encrypt-FileAuth -InputFile $InputFile -OutputFile $OutputFile -Password $Password
-    }
-}
-
-class FileDecryptor {
-    static [bool] Decrypt([string]$InputFile, [string]$OutputFile, [System.Security.SecureString]$Password) {
-        return Decrypt-FileAuth -InputFile $InputFile -OutputFile $OutputFile -Password $Password
-    }
-}
-
-class FileShredder {
-    static [bool] Shred([string]$FilePath) {
-        return Remove-SecureFile -FilePath $FilePath -Passes 3
     }
 }
 #endregion

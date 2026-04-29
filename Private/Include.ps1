@@ -264,8 +264,8 @@ function Invoke-RecoveryFlow {
             continue
         }
 
-        $secureNew = ConvertTo-SecureString $new1 -AsPlainText -Force
-        [CryptoUtils.PasswordHasher]::Save($secureNew, $HashFile)
+        $secureNew = ConvertTo-SecureStringFromPlain $new1
+        Save-PasswordHash -Password $secureNew -HashFile $HashFile
         $new1 = $null; $new2 = $null
         [GC]::Collect()
         break
@@ -484,8 +484,8 @@ function Initialize-FirstSetup {
             continue
         }
 
-        $securePass = ConvertTo-SecureString $pass1 -AsPlainText -Force
-        [CryptoUtils.PasswordHasher]::Save($securePass, $hashFile)
+        $securePass = ConvertTo-SecureStringFromPlain $pass1
+        Save-PasswordHash -Password $securePass -HashFile $hashFile
         $pass1 = $null; $pass2 = $null
         [GC]::Collect()
         break
@@ -520,8 +520,8 @@ function Migrate-LegacyPassword {
 
     $storedRaw = [System.IO.File]::ReadAllText($HashFile).Trim()
     if ($storedRaw -eq $currentPass) {
-        $securePass = ConvertTo-SecureString $currentPass -AsPlainText -Force
-        [CryptoUtils.PasswordHasher]::Save($securePass, $HashFile)
+        $securePass = ConvertTo-SecureStringFromPlain $currentPass
+        Save-PasswordHash -Password $securePass -HashFile $HashFile
         $currentPass = $null
         [GC]::Collect()
         Write-ActivityLog -Message "Migracion de hash legacy completada" -LogFile $Config.paths.log_file
@@ -618,7 +618,7 @@ function Invoke-EncryptFile {
 
     Write-Host "`n    Procesando..." -ForegroundColor Yellow
     try {
-        $result = [CryptoUtils.FileEncryptor]::Encrypt($inputFile, $outputFile, $password)
+        $result = Encrypt-FileAuth -InputFile $inputFile -OutputFile $outputFile -Password $password
         $password = $null
         [GC]::Collect()
 
@@ -631,7 +631,7 @@ function Invoke-EncryptFile {
 
             $delOrig = Read-Host "`n    Eliminar archivo original de forma segura? (s/N)"
             if ($delOrig -eq 's') {
-                [CryptoUtils.FileShredder]::Shred($inputFile)
+                Remove-SecureFile -FilePath $inputFile -Passes 3
                 Write-Host "    [OK] Archivo original eliminado." -ForegroundColor Green
             }
         } else {
@@ -686,7 +686,7 @@ function Invoke-DecryptFile {
 
     Write-Host "`n    Verificando integridad..." -ForegroundColor Yellow
     try {
-        $result = [CryptoUtils.FileDecryptor]::Decrypt($inputFile, $outputFile, $password)
+        $result = Decrypt-FileAuth -InputFile $inputFile -OutputFile $outputFile -Password $password
         $password = $null
         [GC]::Collect()
 
@@ -699,7 +699,7 @@ function Invoke-DecryptFile {
 
             $delEnc = Read-Host "`n    Eliminar archivo encriptado? (s/N)"
             if ($delEnc -eq 's') {
-                [CryptoUtils.FileShredder]::Shred($inputFile)
+                Remove-SecureFile -FilePath $inputFile -Passes 3
                 Write-Host "    [OK] Archivo encriptado eliminado." -ForegroundColor Green
             }
         } else {
@@ -741,18 +741,34 @@ function Invoke-ApplyFolderProtection {
     try {
         if (-not (Test-Path $aclBackup)) {
             & icacls $FolderPath /save $aclBackup 2>$null
+            if ($LASTEXITCODE -ne 0) { $icaclsOk = $false }
         }
-        & icacls $FolderPath /deny "Users:(RX)" 2>$null
-        & icacls $FolderPath /deny "${currentUser}:(RX)" 2>$null
-        & icacls $FolderPath /grant "Administrators:(F)" 2>$null
+        if ($icaclsOk) {
+            & icacls $FolderPath /deny "Users:(RX)" 2>$null
+            if ($LASTEXITCODE -ne 0) { $icaclsOk = $false }
+        }
+        if ($icaclsOk) {
+            & icacls $FolderPath /deny "${currentUser}:(RX)" 2>$null
+            if ($LASTEXITCODE -ne 0) { $icaclsOk = $false }
+        }
+        if ($icaclsOk) {
+            & icacls $FolderPath /grant "Administrators:(F)" 2>$null
+            if ($LASTEXITCODE -ne 0) { $icaclsOk = $false }
+        }
     } catch { $icaclsOk = $false }
 
-    Write-Host "`n    [OK] Carpeta bloqueada." -ForegroundColor Green
-    if ($attribOk) { Write-Host "    Atributos: Oculto, Sistema, Solo lectura" -ForegroundColor Gray }
-    if ($icaclsOk) { Write-Host "    Permisos: Acceso restringido" -ForegroundColor Gray }
-    if (Test-Path $aclBackup) { Write-Host "    Respaldo: Permisos guardados" -ForegroundColor Gray }
-
-    Write-ActivityLog -Message "Carpeta bloqueada: $FolderTag" -LogFile $LogFile
+    if ($attribOk -and $icaclsOk) {
+        Write-Host "`n    [OK] Carpeta bloqueada." -ForegroundColor Green
+        Write-Host "    Atributos: Oculto, Sistema, Solo lectura" -ForegroundColor Gray
+        Write-Host "    Permisos: Acceso restringido" -ForegroundColor Gray
+        if (Test-Path $aclBackup) { Write-Host "    Respaldo: Permisos guardados" -ForegroundColor Gray }
+        Write-ActivityLog -Message "Carpeta bloqueada: $FolderTag" -LogFile $LogFile
+    } else {
+        Write-Host "`n    [!] Error al bloquear carpeta." -ForegroundColor Red
+        if (-not $attribOk) { Write-Host "    Atributos: Fallaron" -ForegroundColor Red }
+        if (-not $icaclsOk) { Write-Host "    Permisos: Fallaron (verifique permisos de administrador)" -ForegroundColor Red }
+        Write-ActivityLog -Message "ERROR: Carpeta NO bloqueada: $FolderTag - attrib:$attribOk icacls:$icaclsOk" -LogFile $LogFile
+    }
 }
 
 function Invoke-RemoveFolderProtection {
@@ -763,10 +779,20 @@ function Invoke-RemoveFolderProtection {
     if (-not $currentUser) { $currentUser = $env:USERNAME }
 
     try {
+        $restoreOk = $true
         if (Test-Path $aclBackup) {
             & icacls $FolderPath /restore $aclBackup 2>$null
-            Remove-Item $aclBackup -Force -ErrorAction SilentlyContinue
+            if ($LASTEXITCODE -eq 0) {
+                Remove-Item $aclBackup -Force -ErrorAction SilentlyContinue
+            } else {
+                $restoreOk = $false
+                Write-Host "    [!] Restore de ACL fallo, intentando reset manual..." -ForegroundColor Yellow
+            }
         } else {
+            $restoreOk = $false
+        }
+
+        if (-not $restoreOk) {
             & icacls $FolderPath /remove:d "Users" 2>$null
             & icacls $FolderPath /remove:d $currentUser 2>$null
             & icacls $FolderPath /grant "${currentUser}:(F)" 2>$null
@@ -1032,8 +1058,8 @@ function Set-NewPassword {
         $new1 = $null; $new2 = $null; [GC]::Collect(); Pause; return
     }
 
-    $secureNew = ConvertTo-SecureString $new1 -AsPlainText -Force
-    [CryptoUtils.PasswordHasher]::Save($secureNew, $Config.paths.hash_file)
+    $secureNew = ConvertTo-SecureStringFromPlain $new1
+    Save-PasswordHash -Password $secureNew -HashFile $Config.paths.hash_file
     $new1 = $null; $new2 = $null; [GC]::Collect()
 
     Write-Host "`n    [OK] Contrasena cambiada." -ForegroundColor Green
