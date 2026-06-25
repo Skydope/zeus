@@ -1,0 +1,87 @@
+import os
+import json
+import time
+import hashlib
+from datetime import datetime
+
+CONFIG_FILE = "zeus_config.json"
+DEFAULT_CONFIG = {
+    "version": "5.0.2",
+    "security": {
+        "max_login_attempts": 3,
+        "lockout_duration_seconds": 60,
+        "authorized_user": ""
+    },
+    "paths": {
+        "hash_file": ".zeus/auth.hash",
+        "log_file": ".zeus/activity.log",
+        "recovery_key_file": ".zeus/recovery.key"
+    }
+}
+
+def load_config() -> dict:
+    if not os.path.exists(CONFIG_FILE):
+        save_config(DEFAULT_CONFIG)
+        return DEFAULT_CONFIG
+        
+    with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+        return json.load(f)
+
+def save_config(config: dict):
+    with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+        json.dump(config, f, indent=4)
+
+def ensure_paths(config: dict):
+    paths = config.get("paths", {})
+    for k, p in paths.items():
+        if p:
+            dir_name = os.path.dirname(p)
+            if dir_name and not os.path.exists(dir_name):
+                os.makedirs(dir_name)
+
+def write_activity_log(message: str, log_file: str):
+    """Escribe un log con una cadena de hash SHA-256 para prevenir manipulaciones."""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    entry = f"[{timestamp}] {message}"
+    
+    prev_hash = "GENESIS"
+    if os.path.exists(log_file):
+        try:
+            with open(log_file, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+                if lines:
+                    last_line = lines[-1].strip()
+                    if "CHAIN:" in last_line:
+                        prev_hash = last_line.split("CHAIN:")[-1].strip()
+        except Exception:
+            pass
+            
+    combined = f"{prev_hash}|{entry}"
+    chain_hash = hashlib.sha256(combined.encode('utf-8')).hexdigest()
+    
+    with open(log_file, 'a', encoding='utf-8') as f:
+        f.write(f"{entry} | CHAIN:{chain_hash}\n")
+
+class AuthManager:
+    def __init__(self, config: dict):
+        self.config = config
+        self.attempts = 0
+        self.max_attempts = config["security"].get("max_login_attempts", 3)
+        self.lockout_duration = config["security"].get("lockout_duration_seconds", 60)
+        self.log_file = config["paths"].get("log_file", "activity.log")
+        
+    def check_lockout(self):
+        if self.attempts >= self.max_attempts:
+            write_activity_log("Cuenta bloqueada temporalmente", self.log_file)
+            return True, self.lockout_duration
+        if self.attempts > 1:
+            return True, 2 ** self.attempts
+        return False, 0
+        
+    def register_attempt(self, success: bool):
+        if success:
+            self.attempts = 0
+            write_activity_log("Acceso autorizado", self.log_file)
+        else:
+            self.attempts += 1
+            write_activity_log("Intento de acceso fallido", self.log_file)
