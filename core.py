@@ -15,9 +15,25 @@ DEFAULT_CONFIG = {
     "paths": {
         "hash_file": ".zeus/auth.hash",
         "log_file": ".zeus/activity.log",
-        "recovery_key_file": ".zeus/recovery.key"
+        "recovery_key_file": ".zeus/recovery.key",
+        "registry_file": ".zeus/folders_registry.json"
     }
 }
+
+def load_registry(config: dict) -> dict:
+    reg_file = config["paths"].get("registry_file", ".zeus/folders_registry.json")
+    if not os.path.exists(reg_file):
+        return {"folders": []}
+    try:
+        with open(reg_file, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return {"folders": []}
+
+def save_registry(config: dict, registry: dict):
+    reg_file = config["paths"].get("registry_file", ".zeus/folders_registry.json")
+    with open(reg_file, 'w', encoding='utf-8') as f:
+        json.dump(registry, f, indent=4)
 
 def load_config() -> dict:
     if not os.path.exists(CONFIG_FILE):

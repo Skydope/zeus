@@ -1,4 +1,6 @@
 import os
+import sys
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from crypto_utils import generate_password_hash, verify_password_hash, encrypt_file, decrypt_file
 
 def test_password_hashing():

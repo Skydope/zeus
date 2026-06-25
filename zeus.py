@@ -2,13 +2,13 @@ import os
 import sys
 import getpass
 import time
+import click
 from rich.console import Console
 from rich.panel import Panel
-from rich.prompt import Prompt, IntPrompt
+from rich.prompt import Prompt
 from rich.text import Text
-from rich import print as rprint
 
-from core import load_config, ensure_paths, AuthManager, write_activity_log, save_config
+from core import load_config, ensure_paths, AuthManager, write_activity_log, load_registry, save_registry
 from crypto_utils import generate_password_hash, verify_password_hash, encrypt_file, decrypt_file
 from folder_protection import lock_folder, unlock_folder
 
@@ -24,8 +24,7 @@ def print_header():
     print()
 
 def get_password(prompt_text: str) -> str:
-    # rich.prompt no oculta caracteres por defecto en todas las plataformas igual que getpass
-    return getpass.getpass(f"[bold yellow]{prompt_text}: [/bold yellow]")
+    return getpass.getpass(f"{prompt_text}: ")
 
 def setup_master_password(config: dict):
     print_header()
@@ -44,7 +43,6 @@ def setup_master_password(config: dict):
             continue
             
         hash_val = generate_password_hash(p1)
-        
         hash_file = config["paths"]["hash_file"]
         with open(hash_file, 'w', encoding='utf-8') as f:
             f.write(hash_val)
@@ -71,7 +69,6 @@ def login(config: dict) -> bool:
         if locked:
             console.print(f"[bold red]Cuenta bloqueada temporalmente. Espere {delay} segundos...[/bold red]")
             time.sleep(delay)
-            # Reset attempts after lockout
             if auth.attempts >= auth.max_attempts:
                 auth.attempts = 0
             continue
@@ -95,88 +92,137 @@ def login(config: dict) -> bool:
             console.print("[red]Contraseña incorrecta.[/red]")
             time.sleep(1)
 
-def menu_encrypt(config: dict):
-    print_header()
-    console.print("[bold cyan]ENCRIPTAR ARCHIVO[/bold cyan]\n")
-    
-    filepath = Prompt.ask("Ruta del archivo a encriptar")
+def do_encrypt(filepath, pwd, config):
     if not os.path.exists(filepath):
         console.print("[red]El archivo no existe.[/red]")
-        time.sleep(2)
-        return
-        
-    pwd = get_password("Contraseña de encriptación")
-    if not pwd:
-        return
-        
+        return False
     out_file = f"{filepath}.aes"
-    console.print("[yellow]Procesando...[/yellow]")
-    
     try:
         encrypt_file(filepath, out_file, pwd)
         console.print(f"[green]Archivo encriptado exitosamente:[/green] {out_file}")
         write_activity_log(f"Archivo encriptado: {os.path.basename(filepath)}", config["paths"]["log_file"])
+        return True
     except Exception as e:
         console.print(f"[red]Error durante la encriptación: {e}[/red]")
-        
+        return False
+
+def do_decrypt(filepath, pwd, config):
+    if not os.path.exists(filepath):
+        console.print("[red]El archivo no existe.[/red]")
+        return False
+    out_file = filepath.replace(".aes", "") if filepath.endswith(".aes") else f"{filepath}.dec"
+    try:
+        decrypt_file(filepath, out_file, pwd)
+        console.print(f"[green]Archivo desencriptado exitosamente:[/green] {out_file}")
+        write_activity_log(f"Archivo desencriptado: {os.path.basename(filepath)}", config["paths"]["log_file"])
+        return True
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        return False
+
+# INTERACTIVE MENUS
+def menu_encrypt(config: dict):
+    print_header()
+    console.print("[bold cyan]ENCRIPTAR ARCHIVO[/bold cyan]\n")
+    filepath = Prompt.ask("Ruta del archivo a encriptar")
+    pwd = get_password("Contraseña de encriptación")
+    if pwd:
+        console.print("[yellow]Procesando...[/yellow]")
+        do_encrypt(filepath, pwd, config)
     Prompt.ask("\nPresione Enter para continuar", default="")
 
 def menu_decrypt(config: dict):
     print_header()
     console.print("[bold cyan]DESENCRIPTAR ARCHIVO[/bold cyan]\n")
-    
     filepath = Prompt.ask("Ruta del archivo a desencriptar")
-    if not os.path.exists(filepath):
-        console.print("[red]El archivo no existe.[/red]")
-        time.sleep(2)
-        return
-        
     pwd = get_password("Contraseña de desencriptación")
-    if not pwd:
-        return
-        
-    out_file = filepath.replace(".aes", "") if filepath.endswith(".aes") else f"{filepath}.dec"
-    console.print("[yellow]Verificando integridad y desencriptando...[/yellow]")
-    
-    try:
-        decrypt_file(filepath, out_file, pwd)
-        console.print(f"[green]Archivo desencriptado exitosamente:[/green] {out_file}")
-        write_activity_log(f"Archivo desencriptado: {os.path.basename(filepath)}", config["paths"]["log_file"])
-    except Exception as e:
-        console.print(f"[red]Error: {e}[/red]")
-        
+    if pwd:
+        console.print("[yellow]Verificando integridad y desencriptando...[/yellow]")
+        do_decrypt(filepath, pwd, config)
     Prompt.ask("\nPresione Enter para continuar", default="")
 
 def menu_lock_folder(config: dict):
     print_header()
     console.print("[bold cyan]BLOQUEAR CARPETA[/bold cyan]\n")
-    
     folder = Prompt.ask("Ruta de la carpeta a proteger")
     if lock_folder(folder):
         console.print("[green]Carpeta protegida exitosamente.[/green]")
         write_activity_log(f"Carpeta bloqueada: {folder}", config["paths"]["log_file"])
+        reg = load_registry(config)
+        reg["folders"].append({"path": folder, "status": "locked"})
+        save_registry(config, reg)
     else:
         console.print("[red]Error al proteger la carpeta.[/red]")
     Prompt.ask("\nPresione Enter para continuar", default="")
 
-def main():
-    config = load_config()
-    ensure_paths(config)
-    
+def menu_unlock_folder(config: dict):
+    print_header()
+    console.print("[bold cyan]DESBLOQUEAR CARPETA[/bold cyan]\n")
+    folder = Prompt.ask("Ruta de la carpeta a desbloquear")
+    if unlock_folder(folder):
+        console.print("[green]Carpeta desbloqueada exitosamente.[/green]")
+        write_activity_log(f"Carpeta desbloqueada: {folder}", config["paths"]["log_file"])
+        reg = load_registry(config)
+        for f in reg["folders"]:
+            if f["path"] == folder:
+                f["status"] = "unlocked"
+        save_registry(config, reg)
+    else:
+        console.print("[red]Error al desbloquear la carpeta.[/red]")
+    Prompt.ask("\nPresione Enter para continuar", default="")
+
+def menu_change_password(config: dict):
+    print_header()
+    console.print("[bold cyan]CAMBIAR CONTRASEÑA MAESTRA[/bold cyan]\n")
+    pwd = get_password("Contraseña actual")
+    hash_file = config["paths"]["hash_file"]
+    with open(hash_file, 'r', encoding='utf-8') as f:
+        stored_hash = f.read().strip()
+        
+    if verify_password_hash(pwd, stored_hash):
+        new_pwd = get_password("Nueva contraseña")
+        new_pwd2 = get_password("Confirme nueva contraseña")
+        if new_pwd == new_pwd2:
+            new_hash = generate_password_hash(new_pwd)
+            with open(hash_file, 'w', encoding='utf-8') as f:
+                f.write(new_hash)
+            console.print("[green]Contraseña cambiada exitosamente.[/green]")
+            write_activity_log("Contraseña maestra actualizada", config["paths"]["log_file"])
+        else:
+            console.print("[red]Las contraseñas no coinciden.[/red]")
+    else:
+        console.print("[red]Contraseña actual incorrecta.[/red]")
+    Prompt.ask("\nPresione Enter para continuar", default="")
+
+def menu_view_logs(config: dict):
+    print_header()
+    console.print("[bold cyan]VER LOGS DE ACTIVIDAD[/bold cyan]\n")
+    log_file = config["paths"]["log_file"]
+    if os.path.exists(log_file):
+        with open(log_file, 'r', encoding='utf-8') as f:
+            console.print(f.read())
+    else:
+        console.print("[yellow]No hay logs registrados.[/yellow]")
+    Prompt.ask("\nPresione Enter para continuar", default="")
+
+def interactive_mode(config: dict):
     if not login(config):
         sys.exit(0)
         
     while True:
         print_header()
         menu_text = (
-            "[1] Encriptar archivo (AES-256 + HMAC)\n"
+            "[1] Encriptar archivo\n"
             "[2] Desencriptar archivo\n"
             "[3] Bloquear carpeta\n"
-            "[4] Salir"
+            "[4] Desbloquear carpeta\n"
+            "[5] Cambiar contraseña maestra\n"
+            "[6] Ver logs de actividad\n"
+            "[0] Salir"
         )
         console.print(Panel(menu_text, title="Menú Principal", border_style="green"))
         
-        choice = Prompt.ask("\nSeleccione una opción", choices=["1", "2", "3", "4"])
+        choice = Prompt.ask("\nSeleccione una opción", choices=["1", "2", "3", "4", "5", "6", "0"])
         
         if choice == "1":
             menu_encrypt(config)
@@ -185,12 +231,47 @@ def main():
         elif choice == "3":
             menu_lock_folder(config)
         elif choice == "4":
+            menu_unlock_folder(config)
+        elif choice == "5":
+            menu_change_password(config)
+        elif choice == "6":
+            menu_view_logs(config)
+        elif choice == "0":
             console.print("[yellow]Saliendo...[/yellow]")
             break
 
+# CLI CONFIG
+@click.group(invoke_without_command=True)
+@click.pass_context
+def cli(ctx):
+    config = load_config()
+    ensure_paths(config)
+    ctx.obj = config
+    
+    if ctx.invoked_subcommand is None:
+        interactive_mode(config)
+
+@cli.command()
+@click.option('-f', '--file', required=True, help='Ruta del archivo a encriptar')
+@click.option('-p', '--password', prompt=True, hide_input=True, help='Contraseña de encriptación')
+@click.pass_obj
+def encrypt(config, file, password):
+    if do_encrypt(file, password, config):
+        sys.exit(0)
+    sys.exit(1)
+
+@cli.command()
+@click.option('-f', '--file', required=True, help='Ruta del archivo a desencriptar')
+@click.option('-p', '--password', prompt=True, hide_input=True, help='Contraseña de desencriptación')
+@click.pass_obj
+def decrypt(config, file, password):
+    if do_decrypt(file, password, config):
+        sys.exit(0)
+    sys.exit(1)
+
 if __name__ == "__main__":
     try:
-        main()
+        cli()
     except KeyboardInterrupt:
         print("\nSaliendo...")
         sys.exit(0)
