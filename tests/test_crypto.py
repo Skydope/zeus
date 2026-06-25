@@ -5,7 +5,7 @@ from crypto_utils import generate_password_hash, verify_password_hash, encrypt_f
 
 def test_password_hashing():
     pwd = "my_super_secret_password"
-    hashed = generate_password_hash(pwd, iterations=1000)
+    hashed = generate_password_hash(pwd)
     assert verify_password_hash(pwd, hashed) == True
     assert verify_password_hash("wrong", hashed) == False
     print("Password hashing works.")

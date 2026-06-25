@@ -145,53 +145,62 @@ def menu_lock_folder(config: dict):
     print_header()
     console.print("[bold cyan]BLOQUEAR CARPETA[/bold cyan]\n")
     folder = Prompt.ask("Ruta de la carpeta a proteger")
-    if lock_folder(folder):
-        console.print("[green]Carpeta protegida exitosamente.[/green]")
-        write_activity_log(f"Carpeta bloqueada: {folder}", config["paths"]["log_file"])
-        reg = load_registry(config)
-        reg["folders"].append({"path": folder, "status": "locked"})
-        save_registry(config, reg)
-    else:
-        console.print("[red]Error al proteger la carpeta.[/red]")
+    try:
+        if lock_folder(folder):
+            console.print("[green]Carpeta protegida exitosamente.[/green]")
+            write_activity_log(f"Carpeta bloqueada: {folder}", config["paths"]["log_file"])
+            reg = load_registry(config)
+            reg["folders"].append({"path": folder, "status": "locked"})
+            save_registry(config, reg)
+    except Exception as e:
+        console.print(f"[bold red]Error al proteger la carpeta: {e}[/bold red]")
     Prompt.ask("\nPresione Enter para continuar", default="")
 
 def menu_unlock_folder(config: dict):
     print_header()
     console.print("[bold cyan]DESBLOQUEAR CARPETA[/bold cyan]\n")
     folder = Prompt.ask("Ruta de la carpeta a desbloquear")
-    if unlock_folder(folder):
-        console.print("[green]Carpeta desbloqueada exitosamente.[/green]")
-        write_activity_log(f"Carpeta desbloqueada: {folder}", config["paths"]["log_file"])
-        reg = load_registry(config)
-        for f in reg["folders"]:
-            if f["path"] == folder:
-                f["status"] = "unlocked"
-        save_registry(config, reg)
-    else:
-        console.print("[red]Error al desbloquear la carpeta.[/red]")
+    try:
+        if unlock_folder(folder):
+            console.print("[green]Carpeta desbloqueada exitosamente.[/green]")
+            write_activity_log(f"Carpeta desbloqueada: {folder}", config["paths"]["log_file"])
+            reg = load_registry(config)
+            for f in reg["folders"]:
+                if f["path"] == folder:
+                    f["status"] = "unlocked"
+            save_registry(config, reg)
+    except Exception as e:
+        console.print(f"[bold red]Error al desbloquear la carpeta: {e}[/bold red]")
     Prompt.ask("\nPresione Enter para continuar", default="")
 
 def menu_change_password(config: dict):
     print_header()
     console.print("[bold cyan]CAMBIAR CONTRASEÑA MAESTRA[/bold cyan]\n")
-    pwd = get_password("Contraseña actual")
+    
     hash_file = config["paths"]["hash_file"]
     with open(hash_file, 'r', encoding='utf-8') as f:
         stored_hash = f.read().strip()
         
-    if verify_password_hash(pwd, stored_hash):
-        new_pwd = get_password("Nueva contraseña")
-        new_pwd2 = get_password("Confirme nueva contraseña")
-        if new_pwd == new_pwd2:
-            new_hash = generate_password_hash(new_pwd)
-            with open(hash_file, 'w', encoding='utf-8') as f:
-                f.write(new_hash)
-            console.print("[green]Contraseña cambiada exitosamente.[/green]")
-            write_activity_log("Contraseña maestra actualizada", config["paths"]["log_file"])
+    while True:
+        pwd = get_password("Contraseña actual (deje en blanco para cancelar)")
+        if not pwd:
+            console.print("[yellow]Operación cancelada.[/yellow]")
+            break
+            
+        if verify_password_hash(pwd, stored_hash):
+            new_pwd = get_password("Nueva contraseña")
+            new_pwd2 = get_password("Confirme nueva contraseña")
+            if new_pwd == new_pwd2:
+                new_hash = generate_password_hash(new_pwd)
+                with open(hash_file, 'w', encoding='utf-8') as f:
+                    f.write(new_hash)
+                console.print("[green]Contraseña cambiada exitosamente.[/green]")
+                write_activity_log("Contraseña maestra actualizada", config["paths"]["log_file"])
+                break
+            else:
+                console.print("[red]Las contraseñas no coinciden. Intente nuevamente.[/red]")
         else:
-            console.print("[red]Las contraseñas no coinciden.[/red]")
-    else:
-        console.print("[red]Contraseña actual incorrecta.[/red]")
+            console.print("[red]Contraseña actual incorrecta. Intente nuevamente.[/red]")
     Prompt.ask("\nPresione Enter para continuar", default="")
 
 def menu_view_logs(config: dict):
